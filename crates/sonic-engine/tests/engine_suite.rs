@@ -371,3 +371,35 @@ fn auto_route_prefers_new_bluetooth_and_falls_back_on_disconnect() {
     // Stable state -> returns None
     assert!(choose_auto_route_target(&prev_with_bt, &devs_bt, Some("airpods")).is_none());
 }
+
+#[test]
+fn stale_disconnected_bt_id_falls_back_to_realtek_never_cable() {
+    let devs = DeviceList {
+        render: vec![
+            AudioDeviceInfo {
+                id: "realtek".into(),
+                name: "Speakers (Realtek(R) Audio)".into(),
+                is_default: false,
+                is_virtual_cable: false,
+            },
+            AudioDeviceInfo {
+                id: "cable_16ch".into(),
+                name: "CABLE In 16ch (VB-Audio Virtual Cable)".into(),
+                is_default: false,
+                is_virtual_cable: true,
+            },
+            AudioDeviceInfo {
+                id: "cable".into(),
+                name: "CABLE Input (VB-Audio Virtual Cable)".into(),
+                is_default: true,
+                is_virtual_cable: true,
+            },
+        ],
+        capture: vec![],
+    };
+    let stale_airpods_id = "{6ffb6335-a9ab-4853-8872-a06b5bd8ff00}";
+    assert_eq!(
+        pick_safe_render_device(&devs, Some(stale_airpods_id)).as_deref(),
+        Some("realtek")
+    );
+}

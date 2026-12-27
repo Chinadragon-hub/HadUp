@@ -210,12 +210,17 @@ fn write_bg_state(
     active_game: Option<&'static str>,
 ) {
     let tel = tel_reader.snapshot();
+    let live_out = if !tel.active_output.is_empty() {
+        tel.active_output.clone()
+    } else {
+        out_name.to_string()
+    };
     AppConfig::write_state(&RuntimeState {
         running: tel.running,
         power: bg_params.enabled,
         preset: bg_cfg.active_preset.clone(),
         mode: bg_cfg.mode.clone(),
-        output_device: out_name.to_string(),
+        output_device: live_out,
         input_device: in_name.to_string(),
         sample_rate: tel.sample_rate,
         buffer_ms: tel.buffer_ms,

@@ -52,6 +52,7 @@ pub struct EngineTelemetry {
     pub drift_skips: u64,
     pub recoveries: u64,
     pub last_recovery_ms: u32,
+    pub active_output: String,
     pub status: String,
     pub error: Option<String>,
 }
@@ -66,6 +67,7 @@ struct SharedTelemetry {
     drift_skips: AtomicU64,
     recoveries: AtomicU64,
     last_recovery_ms: AtomicU32,
+    active_output: Mutex<String>,
     status: Mutex<String>,
     error: Mutex<Option<String>>,
 }
@@ -82,6 +84,7 @@ impl Default for SharedTelemetry {
             drift_skips: AtomicU64::new(0),
             recoveries: AtomicU64::new(0),
             last_recovery_ms: AtomicU32::new(0),
+            active_output: Mutex::new(String::new()),
             status: Mutex::new("Stopped".into()),
             error: Mutex::new(None),
         }
@@ -89,6 +92,11 @@ impl Default for SharedTelemetry {
 }
 
 impl SharedTelemetry {
+    fn set_active_output(&self, name: impl Into<String>) {
+        if let Ok(mut o) = self.active_output.lock() {
+            *o = name.into();
+        }
+    }
     fn set_status(&self, msg: impl Into<String>) {
         if let Ok(mut s) = self.status.lock() {
             *s = msg.into();
@@ -110,6 +118,7 @@ impl SharedTelemetry {
             drift_skips: self.drift_skips.load(Ordering::Relaxed),
             recoveries: self.recoveries.load(Ordering::Relaxed),
             last_recovery_ms: self.last_recovery_ms.load(Ordering::Relaxed),
+            active_output: self.active_output.lock().map(|o| o.clone()).unwrap_or_default(),
             status: self.status.lock().map(|s| s.clone()).unwrap_or_default(),
             error: self.error.lock().ok().and_then(|e| e.clone()),
         }
@@ -605,6 +614,7 @@ impl AudioEngine {
             let _ = h.join();
         }
         self.telemetry.running.store(false, Ordering::Relaxed);
+        self.telemetry.set_active_output("");
         self.telemetry.set_status("Stopped");
     }
 
@@ -706,6 +716,36 @@ fn open_device_by_id(dir: Direction, id: Option<&str>) -> Result<wasapi::Device,
         }
     }
     get_default_device(&dir).map_err(|e| format!("Failed to open default device: {e}"))
+}
+
+/// Strictly opens a safe real (non-virtual-cable) render device for `EnhanceRoute`.
+/// Never falls back to Windows default playback (`CABLE Input`), preventing silent
+/// anti-feedback recovery loops when a Bluetooth/USB device disconnects.
+fn open_safe_route_render_device(preferred_id: Option<&str>) -> Result<(wasapi::Device, String), String> {
+    let devs = crate::devices::enumerate_devices()?;
+    let target_id = crate::devices::pick_safe_render_device(&devs, preferred_id)
+        .ok_or_else(|| "No safe real audio output device available".to_string())?;
+    let col = DeviceCollection::new(&Direction::Render)
+        .map_err(|e| format!("Render DeviceCollection: {e}"))?;
+    let count = col
+        .get_nbr_devices()
+        .map_err(|e| format!("Render device count: {e}"))?;
+    for i in 0..count {
+        if let Ok(dev) = col.get_device_at_index(i) {
+            if dev.get_id().ok().as_deref() == Some(target_id.as_str()) {
+                let dev_name = dev
+                    .get_friendlyname()
+                    .unwrap_or_else(|_| "Default Output".into());
+                if crate::devices::is_virtual_cable_name(&dev_name) {
+                    return Err(format!(
+                        "Blocked feedback loop: cannot route EnhanceRoute to virtual cable '{dev_name}'"
+                    ));
+                }
+                return Ok((dev, dev_name));
+            }
+        }
+    }
+    Err(format!("Selected render endpoint disappeared: {target_id}"))
 }
 
 #[inline(always)]
@@ -906,6 +946,7 @@ fn run_loopback(
 
     tel.set_error(None);
     tel.sample_rate.store(sr as u32, Ordering::Relaxed);
+    tel.set_active_output(&dev_name);
     tel.set_status(format!("Monitoring: {dev_name}"));
 
     let mut dsp = DspChain::new(sr as f32);
@@ -1149,12 +1190,7 @@ fn run_route_render(
 ) -> Result<(), String> {
     let _mmcss = MmcssGuard::enter("Pro Audio");
     let _ = wasapi::initialize_mta();
-    let device = open_device_by_id(Direction::Render, cfg.render_device_id.as_deref())?;
-    let dev_name = device.get_friendlyname().unwrap_or_else(|_| "Default Output".into());
-
-    if crate::devices::is_virtual_cable_name(&dev_name) {
-        return Err(format!("Blocked feedback loop: cannot route EnhanceRoute to virtual cable '{dev_name}'"));
-    }
+    let (device, dev_name) = open_safe_route_render_device(cfg.render_device_id.as_deref())?;
 
     let mut client = device.get_iaudioclient().map_err(|e| format!("Render AudioClient: {e}"))?;
     let mix = client.get_mixformat().map_err(|e| format!("Render MixFormat: {e}"))?;
@@ -1197,6 +1233,7 @@ fn run_route_render(
 
     client.start_stream().map_err(|e| format!("Render start: {e}"))?;
     tel.set_error(None);
+    tel.set_active_output(&dev_name);
     tel.set_status(format!("Enhancing -> {dev_name}"));
 
     let mut dsp = DspChain::new(sr as f32);
@@ -1363,6 +1400,7 @@ fn run_test_tone(
 
     tel.set_error(None);
     tel.sample_rate.store(sr as u32, Ordering::Relaxed);
+    tel.set_active_output(&dev_name);
     tel.set_status(format!("Auditioning -> {dev_name}"));
 
     let mut dsp = DspChain::new(sr as f32);

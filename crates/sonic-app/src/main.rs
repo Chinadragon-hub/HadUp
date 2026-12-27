@@ -424,13 +424,16 @@ impl HadUpApp {
 
     fn write_state_now(&mut self) {
         let tel = self.engine.telemetry();
-        let out_name = self
-            .devices
-            .render
-            .iter()
-            .find(|d| self.cfg.render_device_id.as_deref() == Some(d.id.as_str()))
-            .map(|d| d.name.clone())
-            .unwrap_or_else(|| "Default Output".into());
+        let out_name = if !tel.active_output.is_empty() {
+            tel.active_output.clone()
+        } else {
+            self.devices
+                .render
+                .iter()
+                .find(|d| self.cfg.render_device_id.as_deref() == Some(d.id.as_str()))
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| "Default Output".into())
+        };
         let in_name = self
             .devices
             .capture

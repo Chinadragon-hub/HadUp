@@ -3,6 +3,15 @@
 All notable changes to **HadUp** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-27
+
+### Fixed
+- **Bluetooth Disconnect Silent-Audio Recovery Loop**:
+  - Added `open_safe_route_render_device` in `sonic-engine` so `EnhanceRoute` never falls back to Windows default playback (`CABLE Input`) when a Bluetooth/USB headset disconnects or starts with a stale device ID.
+  - Immediately falls back to the active real stereo output (e.g., `Speakers (Realtek(R) Audio)`) even while HadUp is hidden in the system tray, automatically re-locking capture/render sample rates (44.1 kHz ↔ 48 kHz) with zero anti-feedback spin loop.
+  - Added `EngineTelemetry::active_output` so `state.json` (both UI and background IPC writers) always reports the actual active hardware endpoint instead of a stale disconnected ID from `config.json`.
+  - Added regression test `stale_disconnected_bt_id_falls_back_to_realtek_never_cable`.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added
