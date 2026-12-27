@@ -1,0 +1,23 @@
+# Build outputs
+/target/
+**/*.rs.bk
+*.pdb
+
+# Third-party driver pack (copyrighted VB-Audio Virtual Cable — download from https://vb-audio.com/Cable/)
+/installer/
+
+# Local secrets, logs & runtime artifacts
+.env
+.env.*
+*.log
+*.tmp
+*.bak
+state.json
+command.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

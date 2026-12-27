@@ -1,0 +1,7 @@
+[package]
+name = "sonic-dsp"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+# Zero runtime dependencies: ultra-fast compile, pure f32 DSP, drop-in portable to a Windows APO later.
