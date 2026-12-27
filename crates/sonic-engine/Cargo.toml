@@ -1,0 +1,16 @@
+[package]
+name = "sonic-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+sonic-dsp = { path = "../sonic-dsp" }
+ringbuf = "0.4"
+rustfft = "6.2"
+wasapi = "0.21"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+] }
+windows-core = "0.62"
