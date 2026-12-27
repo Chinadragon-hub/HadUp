@@ -565,12 +565,17 @@ impl HadUpApp {
                 } else {
                     theme::border()
                 };
+                let btn_r = theme::corner_btn();
                 let sp = ui.painter();
-                sp.rect_filled(swatch_rect, CornerRadius::same(8), swatch_fill);
+                sp.rect_filled(swatch_rect, btn_r, swatch_fill);
                 sp.rect_stroke(
                     swatch_rect,
-                    CornerRadius::same(8),
-                    Stroke::new(1.0_f32, swatch_stroke),
+                    btn_r,
+                    if theme::current().card_border_w <= 0.01 && !self.show_theme_popover && !swatch_resp.hovered() {
+                        Stroke::NONE
+                    } else {
+                        Stroke::new(1.0_f32, swatch_stroke)
+                    },
                     egui::StrokeKind::Inside,
                 );
                 let sc = swatch_rect.center();
@@ -604,7 +609,7 @@ impl HadUpApp {
                     1.0_f32,
                     if self.show_preset_drawer { theme::accent() } else { theme::border() },
                 ))
-                .corner_radius(CornerRadius::same(8))
+                .corner_radius(theme::corner_btn())
                 .min_size(Vec2::new(28.0, 28.0));
                 if ui.add(plus_btn).on_hover_text("Save, import (.fac / AutoEq .txt), delete, or bind preset").clicked() {
                     self.show_preset_drawer = !self.show_preset_drawer;
@@ -616,8 +621,8 @@ impl HadUpApp {
                 ui.add_space(4.0);
                 egui::Frame::new()
                     .fill(theme::bg_surface())
-                    .stroke(Stroke::new(1.0_f32, theme::border()))
-                    .corner_radius(CornerRadius::same(8))
+                    .stroke(theme::card_stroke())
+                    .corner_radius(theme::corner_btn())
                     .inner_margin(egui::Margin::same(2))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -676,10 +681,12 @@ impl HadUpApp {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
+                let btn_r = theme::corner_btn();
+                let _ = btn_r;
                 let flat_btn = egui::Button::new(RichText::new("Flatten").size(10.0).color(theme::text_mid()))
                     .fill(theme::bg_surface())
-                    .stroke(Stroke::new(1.0_f32, theme::border()))
-                    .corner_radius(CornerRadius::same(6))
+                    .stroke(theme::card_stroke())
+                    .corner_radius(theme::corner_btn())
                     .min_size(Vec2::new(52.0, 22.0));
                 if ui.add(flat_btn).clicked() {
                     self.params.eq_gains_db = [0.0; NUM_EQ_BANDS];
@@ -697,7 +704,7 @@ impl HadUpApp {
                     1.0_f32,
                     if eq_on { theme::with_alpha(theme::accent(), 120) } else { theme::border() },
                 ))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(theme::corner_btn())
                 .min_size(Vec2::new(54.0, 22.0));
                 if ui.add(eq_btn).clicked() {
                     self.params.eq_enabled = !self.params.eq_enabled;
@@ -721,7 +728,7 @@ impl HadUpApp {
                     1.0_f32,
                     if lm_on { theme::with_alpha(theme::accent_mint(), 120) } else { theme::border() },
                 ))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(theme::corner_btn())
                 .min_size(Vec2::new(66.0, 22.0));
                 if ui
                     .add(lm_btn)
@@ -1311,8 +1318,8 @@ impl HadUpApp {
 
         egui::Frame::new()
             .fill(theme::surface_canvas())
-            .stroke(Stroke::new(1.0_f32, theme::border()))
-            .corner_radius(CornerRadius::same(14))
+            .stroke(theme::card_stroke())
+            .corner_radius(theme::corner_card())
             .inner_margin(egui::Margin::symmetric(16, 14))
             .show(ui, |ui| {
                 ui.set_width(inner_w);
@@ -1418,8 +1425,8 @@ impl HadUpApp {
                                 .color(if sel { theme::accent() } else { theme::text_mid() }),
                         )
                         .fill(if sel { theme::with_alpha(theme::accent(), 26) } else { theme::bg_surface() })
-                        .stroke(if sel { Stroke::new(1.0_f32, theme::with_alpha(theme::accent(), 115)) } else { Stroke::new(1.0_f32, theme::border()) })
-                        .corner_radius(CornerRadius::same(7))
+                        .stroke(if sel { Stroke::new(1.0_f32, theme::with_alpha(theme::accent(), 115)) } else { theme::card_stroke() })
+                        .corner_radius(theme::corner_btn())
                         .min_size(Vec2::new(56.0, 26.0)),
                     )
                     .on_hover_text(tip);
@@ -1490,8 +1497,8 @@ impl HadUpApp {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 let scan_btn = egui::Button::new(RichText::new("Scan").size(10.5).color(theme::text_mid()))
                     .fill(theme::bg_surface())
-                    .stroke(Stroke::new(1.0_f32, theme::border()))
-                    .corner_radius(CornerRadius::same(7))
+                    .stroke(theme::card_stroke())
+                    .corner_radius(theme::corner_btn())
                     .min_size(Vec2::new(48.0, 26.0));
                 if ui.add(scan_btn).on_hover_text("Refresh devices").clicked() {
                     self.devices = enumerate_devices().unwrap_or_default();
@@ -1514,7 +1521,7 @@ impl HadUpApp {
                         theme::border()
                     },
                 ))
-                .corner_radius(CornerRadius::same(7))
+                .corner_radius(theme::corner_btn())
                 .min_size(Vec2::new(56.0, 26.0));
                 if ui.add(tune_btn).clicked() {
                     self.show_tuning_bar = !self.show_tuning_bar;

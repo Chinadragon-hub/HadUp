@@ -83,23 +83,25 @@ flowchart LR
 
 ## Theme Gallery
 
-### Static Studio Themes
-| Obsidian (Default) | Catppuccin Mocha | Analog |
-| :---: | :---: | :---: |
-| ![Obsidian](docs/screenshots/theme_obsidian.png) | ![Catppuccin](docs/screenshots/theme_catppuccin.png) | ![Analog](docs/screenshots/theme_analog.png) |
+Every theme changes **corner geometry, border weight, knob mechanics, meter style, EQ display mode, and typography** — not just colors.
 
-| Midnight (Tokyo Night) | Frost (Light Studio) | Theme Switcher Popover |
+### Static Audio Machines
+| Pro-Q Studio (`obsidian`) | Catppuccin Comfy (`catppuccin`) | Braun Hi-Fi (`analog`) |
 | :---: | :---: | :---: |
-| ![Midnight](docs/screenshots/theme_midnight.png) | ![Frost](docs/screenshots/theme_frost.png) | ![Themes Popover](docs/screenshots/theme_popover.png) |
+| ![Pro-Q Studio](docs/screenshots/theme_obsidian.png) | ![Catppuccin Comfy](docs/screenshots/theme_catppuccin.png) | ![Braun Hi-Fi](docs/screenshots/theme_analog.png) |
+
+| Kanagawa Wave (`midnight`) | TE-Field (`frost`) | Theme Switcher Popover |
+| :---: | :---: | :---: |
+| ![Kanagawa Wave](docs/screenshots/theme_midnight.png) | ![TE-Field](docs/screenshots/theme_frost.png) | ![Themes Popover](docs/screenshots/theme_popover.png) |
 
 ### Live FX Themes (~30 FPS Visible · 0 FPS Hidden)
-| Christmas | Cyberpunk |
+| Alpine Cabin (`christmas`) | Night City (`cyberpunk`) |
 | :---: | :---: |
-| ![Christmas](docs/screenshots/theme_christmas.png) | ![Cyberpunk](docs/screenshots/theme_cyberpunk.png) |
+| ![Alpine Cabin](docs/screenshots/theme_christmas.png) | ![Night City](docs/screenshots/theme_cyberpunk.png) |
 
-| Aurora | Synthwave |
+| Bloom Glass (`aurora`) | Outrun 84 (`synthwave`) |
 | :---: | :---: |
-| ![Aurora](docs/screenshots/theme_aurora.png) | ![Synthwave](docs/screenshots/theme_synthwave.png) |
+| ![Bloom Glass](docs/screenshots/theme_aurora.png) | ![Outrun 84](docs/screenshots/theme_synthwave.png) |
 
 ---
 

@@ -3,6 +3,15 @@
 All notable changes to **HadUp** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- **Structural Theme Remake — 9 Genuinely Distinct Audio Machines**:
+  - Themes now change **corner radii** (`3 px` OP-1 industrial ↔ `16 px` borderless velvet/glass), **border weight** (`0.0 px` floating cards ↔ `1.4 px` machined bezels), **knob mechanics** (`CleanArc`, 11-tick `TickedHardware`, OP-1 `IndustrialDot`, dual-halo `GlowRing`), **meter styles** (`SmoothBar` vs 14-segment `SegmentedLed`), **EQ displays** (10-color `PerBandColor`, dark recessed `LcdScope`, 32-column `RetroBars`, `MonoGlow`), and **monospace hardware readouts**.
+  - **Static (5):** `Pro-Q Studio` (`obsidian`), `Catppuccin Comfy` (`catppuccin`), `Braun Hi-Fi` (`analog`), `Kanagawa Wave` (`midnight`), `TE-Field` (`frost` — warm putty OP-1 chassis with recessed matte-black LCD EQ screen & safety orange).
+  - **Live FX (4):** `Alpine Cabin` (`christmas`), `Night City` (`cyberpunk`), `Bloom Glass` (`aurora`), `Outrun 84` (`synthwave`).
+  - All 9 existing theme IDs are preserved for full config/CLI backwards compatibility.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

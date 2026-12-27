@@ -81,61 +81,109 @@ pub fn rotary_knob(
         let c = rect.center();
         let r_arc = size * 0.43;
         let r_dial = size * 0.31;
+        let style = theme::current().knob_style;
 
         // Sweep from 135 deg (7:30) clockwise to 405 deg (4:30) = 270 deg
         let a_start = 0.75 * PI;
         let a_end = 2.25 * PI;
         let a_val = a_start + (a_end - a_start) * norm;
 
-        // Background track arc
-        let track_pts = arc_points(c, r_arc, a_start, a_end, 36);
-        p.add(Shape::line(track_pts, Stroke::new(3.5_f32, theme::knob_track())));
-
-        // Active glowing progress arc
         let col = if active_fx { accent } else { theme::text_low() };
-        if norm > 0.005 {
-            let active_pts = arc_points(c, r_arc, a_start, a_val, ((norm * 36.0) as usize).max(4));
-            let glow_alpha = if resp.hovered() || resp.dragged() { 85 } else { 42 };
-            p.add(Shape::line(
-                active_pts.clone(),
-                Stroke::new(7.5_f32, with_alpha(col, glow_alpha)),
-            ));
-            p.add(Shape::line(active_pts, Stroke::new(3.5_f32, col)));
-        }
-
-        // Matte dial cap
         let dial_fill = if resp.hovered() || resp.dragged() {
             theme::knob_face_hi()
         } else {
             theme::knob_face_lo()
         };
-        p.circle_filled(c, r_dial, dial_fill);
-        p.circle_stroke(c, r_dial, Stroke::new(1.0_f32, theme::knob_ring()));
 
-        // Crisp indicator notch line
-        let inner = Pos2::new(c.x + r_dial * 0.38 * a_val.cos(), c.y + r_dial * 0.38 * a_val.sin());
-        let outer = Pos2::new(c.x + r_dial * 0.86 * a_val.cos(), c.y + r_dial * 0.86 * a_val.sin());
-        p.line_segment(
-            [inner, outer],
-            Stroke::new(2.2_f32, if active_fx { theme::text_hi() } else { theme::text_low() }),
-        );
-
-        // Center subtle detent dot (high-contrast on both dark & light themes)
-        let center_dot = if theme::current().is_light {
-            theme::text_mid()
-        } else {
-            theme::bg_base()
-        };
-        p.circle_filled(c, 2.0, center_dot);
+        match style {
+            theme::KnobStyle::CleanArc => {
+                let track_pts = arc_points(c, r_arc, a_start, a_end, 36);
+                p.add(Shape::line(track_pts, Stroke::new(3.5_f32, theme::knob_track())));
+                if norm > 0.005 {
+                    let active_pts = arc_points(c, r_arc, a_start, a_val, ((norm * 36.0) as usize).max(4));
+                    let glow_alpha = if resp.hovered() || resp.dragged() { 85 } else { 42 };
+                    p.add(Shape::line(active_pts.clone(), Stroke::new(7.5_f32, with_alpha(col, glow_alpha))));
+                    p.add(Shape::line(active_pts, Stroke::new(3.5_f32, col)));
+                }
+                p.circle_filled(c, r_dial, dial_fill);
+                p.circle_stroke(c, r_dial, Stroke::new(1.0_f32, theme::knob_ring()));
+                let inner = Pos2::new(c.x + r_dial * 0.38 * a_val.cos(), c.y + r_dial * 0.38 * a_val.sin());
+                let outer = Pos2::new(c.x + r_dial * 0.86 * a_val.cos(), c.y + r_dial * 0.86 * a_val.sin());
+                p.line_segment([inner, outer], Stroke::new(2.2_f32, if active_fx { theme::text_hi() } else { theme::text_low() }));
+                p.circle_filled(c, 2.0, if theme::current().is_light { theme::text_mid() } else { theme::bg_base() });
+            }
+            theme::KnobStyle::TickedHardware => {
+                // 11 machined radial tick marks around dial perimeter (Braun / Hi-Fi / Kanagawa)
+                for i in 0..=10 {
+                    let tn = i as f32 / 10.0;
+                    let ang = a_start + (a_end - a_start) * tn;
+                    let lit = tn <= norm + 0.01 && norm > 0.005 && active_fx;
+                    let r0 = r_arc - 2.0;
+                    let r1 = if i % 5 == 0 { r_arc + 4.5 } else { r_arc + 2.5 };
+                    let tc = if lit {
+                        col
+                    } else if i % 5 == 0 {
+                        theme::text_low()
+                    } else {
+                        theme::knob_ring()
+                    };
+                    p.line_segment(
+                        [Pos2::new(c.x + r0 * ang.cos(), c.y + r0 * ang.sin()), Pos2::new(c.x + r1 * ang.cos(), c.y + r1 * ang.sin())],
+                        Stroke::new(if i % 5 == 0 { 1.8_f32 } else { 1.2_f32 }, tc),
+                    );
+                }
+                // Knurled metallic cap with crisp bezel & bold pointer needle
+                p.circle_filled(c, r_dial + 2.0, theme::knob_track());
+                p.circle_filled(c, r_dial, dial_fill);
+                p.circle_stroke(c, r_dial, Stroke::new(1.5_f32, theme::knob_ring()));
+                let inner = Pos2::new(c.x + r_dial * 0.25 * a_val.cos(), c.y + r_dial * 0.25 * a_val.sin());
+                let outer = Pos2::new(c.x + r_dial * 0.90 * a_val.cos(), c.y + r_dial * 0.90 * a_val.sin());
+                p.line_segment([inner, outer], Stroke::new(2.4_f32, if active_fx { col } else { theme::text_low() }));
+                p.circle_filled(c, 2.2, theme::text_low());
+            }
+            theme::KnobStyle::IndustrialDot => {
+                // Teenage Engineering OP-1 solid matte dial + single sharp color dot + thin outer ring
+                p.circle_stroke(c, r_arc, Stroke::new(1.2_f32, theme::knob_ring()));
+                if norm > 0.005 {
+                    let active_pts = arc_points(c, r_arc, a_start, a_val, ((norm * 32.0) as usize).max(4));
+                    p.add(Shape::line(active_pts, Stroke::new(2.6_f32, col)));
+                }
+                // Subtle drop shadow + solid flat puck
+                p.circle_filled(c + Vec2::new(0.0, 2.0), r_dial + 1.5, with_alpha(Color32::BLACK, 28));
+                p.circle_filled(c, r_dial + 1.5, dial_fill);
+                p.circle_stroke(c, r_dial + 1.5, Stroke::new(1.3_f32, theme::knob_ring()));
+                // Recessed indicator dot (signature OP-1 tactile dot!)
+                let dot_r = r_dial * 0.62;
+                let dot_p = Pos2::new(c.x + dot_r * a_val.cos(), c.y + dot_r * a_val.sin());
+                p.circle_filled(dot_p, 3.6, if active_fx && norm > 0.005 { col } else { theme::text_hi() });
+            }
+            theme::KnobStyle::GlowRing => {
+                // Dual-halo luminous energy ring (Night City / Bloom Glass / Outrun 84)
+                let track_pts = arc_points(c, r_arc, a_start, a_end, 36);
+                p.add(Shape::line(track_pts, Stroke::new(4.0_f32, with_alpha(theme::knob_track(), 210))));
+                p.circle_stroke(c, r_arc + 4.0, Stroke::new(1.0_f32, with_alpha(col, if norm > 0.005 && active_fx { 44 } else { 18 })));
+                if norm > 0.005 {
+                    let active_pts = arc_points(c, r_arc, a_start, a_val, ((norm * 36.0) as usize).max(4));
+                    let glow_a = if resp.hovered() || resp.dragged() { 110 } else { 62 };
+                    p.add(Shape::line(active_pts.clone(), Stroke::new(10.0_f32, with_alpha(col, glow_a / 2))));
+                    p.add(Shape::line(active_pts.clone(), Stroke::new(5.5_f32, with_alpha(col, glow_a))));
+                    p.add(Shape::line(active_pts, Stroke::new(2.6_f32, theme::text_hi())));
+                }
+                p.circle_filled(c, r_dial, dial_fill);
+                p.circle_stroke(c, r_dial, Stroke::new(1.2_f32, with_alpha(col, if active_fx && norm > 0.005 { 130 } else { 60 })));
+                let tip = Pos2::new(c.x + r_dial * 0.72 * a_val.cos(), c.y + r_dial * 0.72 * a_val.sin());
+                p.line_segment([c, tip], Stroke::new(2.0_f32, if active_fx { col } else { theme::text_low() }));
+            }
+        }
 
         ui.label(
             egui::RichText::new(label)
-                .size(11.5)
+                .font(theme::readout_font(11.0))
                 .color(if resp.hovered() || resp.dragged() { theme::text_hi() } else { theme::text_mid() }),
         );
         ui.label(
             egui::RichText::new(display_text)
-                .size(11.0)
+                .font(theme::readout_font(10.8))
                 .strong()
                 .color(if active_fx && norm > 0.005 { col } else { theme::text_low() }),
         );
@@ -199,8 +247,25 @@ pub fn interactive_eq_canvas(
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click_and_drag());
     let p = ui.painter_at(rect);
 
-    // Canvas backdrop
-    p.rect(rect, CornerRadius::same(14), theme::surface_canvas(), Stroke::new(1.0_f32, theme::border()), StrokeKind::Inside);
+    // Canvas backdrop (supports recessed dark LCD screen on light TE-Field chassis!)
+    let eq_style = theme::current().eq_style;
+    let eq_card_r = theme::corner_card();
+    let eq_bdr = if theme::current().card_border_w <= 0.01 && theme::current().eq_border_override.is_none() {
+        Stroke::NONE
+    } else {
+        Stroke::new(theme::current().card_border_w.max(1.0), theme::eq_border())
+    };
+    p.rect(rect, eq_card_r, theme::eq_canvas_bg(), eq_bdr, StrokeKind::Inside);
+
+    if eq_style == theme::EqStyle::LcdScope {
+        p.text(
+            Pos2::new(rect.right() - 16.0, rect.top() + 11.0),
+            Align2::RIGHT_CENTER,
+            "LCD-EQ // TPT SVF",
+            FontId::monospace(9.0),
+            with_alpha(theme::eq_text_low(), 180),
+        );
+    }
 
     let pad_x = 18.0;
     let pad_top = 18.0;
@@ -244,8 +309,8 @@ pub fn interactive_eq_canvas(
                 Pos2::new(plot.left() + 2.0, y - 8.0),
                 Align2::LEFT_CENTER,
                 lbl,
-                FontId::proportional(9.5),
-                theme::text_low(),
+                theme::readout_font(9.5),
+                theme::eq_text_low(),
             );
         }
     }
@@ -271,8 +336,8 @@ pub fn interactive_eq_canvas(
             Pos2::new(x, plot.bottom() + 12.0),
             Align2::CENTER_CENTER,
             lbl,
-            FontId::proportional(10.0),
-            theme::text_low(),
+            theme::readout_font(9.8),
+            theme::eq_text_low(),
         );
     }
 
@@ -307,53 +372,125 @@ pub fn interactive_eq_canvas(
         ));
     }
 
-    // 3b. Smooth continuous Post-EQ FFT spectrum mesh (renders concave valleys cleanly)
+    // 3b. Spectrum visualizer — RetroBars (Hi-Fi / Alpine / Outrun) or smooth FFT mesh
     let acc = theme::accent();
-    let mut mesh = egui::Mesh::default();
-    let bot_col = with_alpha(acc, 0);
-    let top_col = if params.enabled {
-        with_alpha(acc, if theme::current().is_light { 46 } else { 58 })
+    if eq_style == theme::EqStyle::RetroBars {
+        let n_bars = 32;
+        let gap = 4.0_f32;
+        let bw = ((plot.width() - gap * (n_bars as f32 - 1.0)) / n_bars as f32).max(4.0);
+        for b in 0..n_bars {
+            let src = ((b as f32 / (n_bars - 1) as f32) * (NUM_BINS - 1) as f32).round() as usize;
+            let lvl = fft_bins[src.min(NUM_BINS - 1)].powf(0.85);
+            let x0 = plot.left() + b as f32 * (bw + gap);
+            let n_segs = 14;
+            let sh = plot.height() * 0.90;
+            let cell_gap = 2.0_f32;
+            let cell_h = ((sh - cell_gap * (n_segs as f32 - 1.0)) / n_segs as f32).max(2.0);
+            let lit = (lvl * n_segs as f32).round() as usize;
+            for s in 0..n_segs {
+                let y1 = plot.bottom() - s as f32 * (cell_h + cell_gap);
+                let y0 = y1 - cell_h;
+                let r = Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x0 + bw, y1));
+                if s < lit && params.enabled {
+                    let frac = s as f32 / (n_segs - 1) as f32;
+                    let c = if frac > 0.78 {
+                        theme::accent_warn()
+                    } else if frac > 0.50 {
+                        theme::accent_violet()
+                    } else {
+                        acc
+                    };
+                    p.rect_filled(r, 1.0, with_alpha(c, 165));
+                } else {
+                    p.rect_filled(r, 1.0, with_alpha(theme::eq_text_low(), if s == 0 { 42 } else { 14 }));
+                }
+            }
+        }
     } else {
-        with_alpha(theme::text_low(), 24)
-    };
-    for i in 0..NUM_BINS {
-        let t = i as f32 / (NUM_BINS - 1) as f32;
-        let x = plot.left() + t * plot.width();
-        let y_top = plot.bottom() - fft_bins[i].powf(0.85) * (plot.height() * 0.92);
-        let idx = mesh.vertices.len() as u32;
-        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y_top), uv: Pos2::ZERO, color: top_col });
-        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, plot.bottom()), uv: Pos2::ZERO, color: bot_col });
-        if i > 0 {
-            mesh.indices.extend_from_slice(&[idx - 2, idx - 1, idx, idx - 1, idx + 1, idx]);
+        let mut mesh = egui::Mesh::default();
+        let bot_col = with_alpha(acc, 0);
+        let top_col = if params.enabled {
+            with_alpha(acc, if theme::current().is_light && eq_style != theme::EqStyle::LcdScope { 46 } else { 58 })
+        } else {
+            with_alpha(theme::eq_text_low(), 24)
+        };
+        for i in 0..NUM_BINS {
+            let t = i as f32 / (NUM_BINS - 1) as f32;
+            let x = plot.left() + t * plot.width();
+            let y_top = plot.bottom() - fft_bins[i].powf(0.85) * (plot.height() * 0.92);
+            let idx = mesh.vertices.len() as u32;
+            mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y_top), uv: Pos2::ZERO, color: top_col });
+            mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, plot.bottom()), uv: Pos2::ZERO, color: bot_col });
+            if i > 0 {
+                mesh.indices.extend_from_slice(&[idx - 2, idx - 1, idx, idx - 1, idx + 1, idx]);
+            }
+        }
+        p.add(Shape::mesh(mesh));
+        if fft_bins.iter().any(|&v| v > 0.015) {
+            let ridge: Vec<Pos2> = (0..NUM_BINS)
+                .map(|i| {
+                    let t = i as f32 / (NUM_BINS - 1) as f32;
+                    let x = plot.left() + t * plot.width();
+                    let y = plot.bottom() - fft_bins[i].powf(0.85) * (plot.height() * 0.92);
+                    Pos2::new(x, y)
+                })
+                .collect();
+            p.add(Shape::line(
+                ridge,
+                Stroke::new(1.2_f32, with_alpha(acc, if params.enabled { 96 } else { 32 })),
+            ));
         }
     }
-    p.add(Shape::mesh(mesh));
-    // Spectrum whisper ridge line (only when signal is present)
-    if fft_bins.iter().any(|&v| v > 0.015) {
-        let ridge: Vec<Pos2> = (0..NUM_BINS)
-            .map(|i| {
-                let t = i as f32 / (NUM_BINS - 1) as f32;
-                let x = plot.left() + t * plot.width();
-                let y = plot.bottom() - fft_bins[i].powf(0.85) * (plot.height() * 0.92);
-                Pos2::new(x, y)
-            })
-            .collect();
-        p.add(Shape::line(
-            ridge,
-            Stroke::new(1.2_f32, with_alpha(acc, if params.enabled { 96 } else { 32 })),
-        ));
-    }
 
-    // 4. Subtle EQ-only ghost curve (so draggable dots always sit on an exact line) + composite curve
+    // 4. Composite EQ curve (+ optional per-band rainbow glows for Pro-Q Studio / Night City / Kanagawa)
     let steps = 110;
     let zero_y = db_to_y(0.0);
     let mut eq_only_pts = Vec::with_capacity(steps);
     let mut curve_pts = Vec::with_capacity(steps);
     let mut fill_mesh = egui::Mesh::default();
-    let curve_col = if params.enabled && params.eq_enabled { acc } else { theme::text_low() };
+    let curve_col = if params.enabled && params.eq_enabled {
+        if eq_style == theme::EqStyle::LcdScope {
+            Color32::from_rgb(255, 102, 26)
+        } else {
+            acc
+        }
+    } else {
+        theme::eq_text_low()
+    };
     let fill_hi = with_alpha(curve_col, if params.enabled { 46 } else { 14 });
     let fill_lo = with_alpha(curve_col, 0);
     let has_shelves = params.bass_boost > 0.005 || params.clarity > 0.005;
+
+    if eq_style == theme::EqStyle::PerBandColor && params.enabled && params.eq_enabled {
+        let sr = 48_000.0_f32;
+        for bi in 0..NUM_EQ_BANDS {
+            let g = params.eq_gains_db[bi];
+            if g.abs() < 0.15 {
+                continue;
+            }
+            let bcol = theme::band_color(bi);
+            let mut svf = sonic_dsp::StereoSvf::identity();
+            svf.set_params(params.eq_kinds[bi], sr, params.eq_freqs[bi], params.eq_qs[bi], g);
+            let mut bmesh = egui::Mesh::default();
+            let b_hi = with_alpha(bcol, 44);
+            let b_lo = with_alpha(bcol, 0);
+            for s in 0..56 {
+                let t = s as f32 / 55.0;
+                let freq = f_min * (f_max / f_min).powf(t);
+                let db = svf.magnitude_db(sr, freq).clamp(-13.5, 13.5);
+                let x = plot.left() + t * plot.width();
+                let y = db_to_y(db);
+                let idx = bmesh.vertices.len() as u32;
+                bmesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y), uv: Pos2::ZERO, color: b_hi });
+                bmesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, zero_y), uv: Pos2::ZERO, color: b_lo });
+                if s > 0 {
+                    bmesh.indices.extend_from_slice(&[idx - 2, idx - 1, idx, idx - 1, idx + 1, idx]);
+                }
+            }
+            p.add(Shape::mesh(bmesh));
+        }
+    }
+
     for i in 0..steps {
         let t = i as f32 / (steps - 1) as f32;
         let freq = f_min * (f_max / f_min).powf(t);
@@ -368,7 +505,12 @@ pub fn interactive_eq_canvas(
         }
 
         let idx = fill_mesh.vertices.len() as u32;
-        fill_mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y), uv: Pos2::ZERO, color: fill_hi });
+        let vcol = if eq_style == theme::EqStyle::PerBandColor && params.enabled && params.eq_enabled {
+            with_alpha(lerp_col(theme::band_color((t * 9.0) as usize), curve_col, 0.25), 34)
+        } else {
+            fill_hi
+        };
+        fill_mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y), uv: Pos2::ZERO, color: vcol });
         fill_mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, zero_y), uv: Pos2::ZERO, color: fill_lo });
         if i > 0 {
             fill_mesh.indices.extend_from_slice(&[idx - 2, idx - 1, idx, idx - 1, idx + 1, idx]);
@@ -378,15 +520,23 @@ pub fn interactive_eq_canvas(
     if has_shelves {
         p.add(Shape::line(
             eq_only_pts,
-            Stroke::new(1.1_f32, with_alpha(theme::text_mid(), if params.enabled && params.eq_enabled { 95 } else { 32 })),
+            Stroke::new(1.1_f32, with_alpha(theme::eq_text_low(), if params.enabled && params.eq_enabled { 125 } else { 42 })),
         ));
     }
-    // Soft glow under composite curve
-    p.add(Shape::line(
-        curve_pts.clone(),
-        Stroke::new(6.0_f32, Color32::from_rgba_unmultiplied(curve_col.r(), curve_col.g(), curve_col.b(), if params.enabled { 42 } else { 0 })),
-    ));
-    p.add(Shape::line(curve_pts, Stroke::new(2.2_f32, curve_col)));
+    if eq_style == theme::EqStyle::PerBandColor && params.enabled && params.eq_enabled {
+        for (i, w) in curve_pts.windows(2).enumerate() {
+            let bi = ((i as f32 / steps as f32) * 9.0).round() as usize;
+            let sc = theme::band_color(bi);
+            p.line_segment([w[0], w[1]], Stroke::new(5.5_f32, with_alpha(sc, 40)));
+            p.line_segment([w[0], w[1]], Stroke::new(2.3_f32, sc));
+        }
+    } else {
+        p.add(Shape::line(
+            curve_pts.clone(),
+            Stroke::new(6.0_f32, Color32::from_rgba_unmultiplied(curve_col.r(), curve_col.g(), curve_col.b(), if params.enabled { 42 } else { 0 })),
+        ));
+        p.add(Shape::line(curve_pts, Stroke::new(if eq_style == theme::EqStyle::LcdScope { 2.0_f32 } else { 2.2_f32 }, curve_col)));
+    }
 
     // 5. Interactive Draggable 10-Band Nodes
     let pointer_pos = ui.input(|i| i.pointer.hover_pos());
@@ -483,28 +633,34 @@ pub fn interactive_eq_canvas(
         let is_active = active_idx == Some(i) || *ctx_menu_node == Some(i);
         let kind = params.eq_kinds[i];
         let has_gain = params.eq_gains_db[i].abs() > 0.1 || kind != FilterKind::Peak;
-        let node_col = if !params.enabled || !params.eq_enabled {
-            theme::text_low()
-        } else if is_active {
-            theme::text_hi()
-        } else if kind != FilterKind::Peak {
-            theme::accent_violet()
-        } else if has_gain {
-            acc
+        let band_c = if eq_style == theme::EqStyle::PerBandColor {
+            theme::band_color(i)
+        } else if eq_style == theme::EqStyle::LcdScope {
+            Color32::from_rgb(255, 102, 26)
         } else {
-            theme::text_mid()
+            acc
         };
-        let r = if is_active { 7.5 } else if has_gain { 5.5 } else { 4.2 };
+        let node_col = if !params.enabled || !params.eq_enabled {
+            theme::eq_text_low()
+        } else if is_active {
+            if eq_style == theme::EqStyle::LcdScope { Color32::WHITE } else { theme::text_hi() }
+        } else if kind != FilterKind::Peak && eq_style != theme::EqStyle::PerBandColor {
+            theme::accent_violet()
+        } else if has_gain || eq_style == theme::EqStyle::PerBandColor {
+            band_c
+        } else {
+            theme::eq_text_low()
+        };
+        let r = if is_active { 7.5 } else if has_gain { 5.8 } else { 4.4 };
 
         if is_active {
-            p.circle_filled(*np, 14.0, with_alpha(acc, 42));
-            // Subtle vertical crosshair
+            p.circle_filled(*np, 14.0, with_alpha(band_c, 46));
             p.line_segment(
                 [Pos2::new(np.x, plot.top()), Pos2::new(np.x, plot.bottom())],
-                Stroke::new(1.0_f32, with_alpha(acc, 55)),
+                Stroke::new(1.0_f32, with_alpha(band_c, 65)),
             );
         }
-        p.circle_filled(*np, r, theme::bg_base());
+        p.circle_filled(*np, r, theme::eq_canvas_bg());
         if kind != FilterKind::Peak {
             // Distinct tiny diamond ring for non-Peak filter types
             let d = r + 1.5;
@@ -591,24 +747,57 @@ pub fn interactive_eq_canvas(
     changed
 }
 
-/// Slim vertical stereo peak meter.
+/// Slim vertical stereo peak meter (switches between modern SmoothBar and classic SegmentedLed!).
 pub fn vertical_meter(ui: &mut egui::Ui, peak: f32, height: f32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(6.0, height), Sense::hover());
+    let style = theme::current().meter_style;
+    let w = if style == theme::MeterStyle::SegmentedLed { 8.0 } else { 6.0 };
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, height), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(3), theme::bg_elevated());
-    let h = (peak.clamp(0.0, 1.0) * rect.height()).max(0.0);
-    if h > 1.0 {
-        let col = if peak > 0.92 {
-            theme::accent_warn()
-        } else if peak > 0.72 {
-            theme::accent_violet()
-        } else {
-            theme::accent_mint()
-        };
-        p.rect_filled(
-            Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - h), rect.max),
-            CornerRadius::same(3),
-            col,
-        );
+    let clamped = peak.clamp(0.0, 1.0);
+
+    match style {
+        theme::MeterStyle::SmoothBar => {
+            p.rect_filled(rect, CornerRadius::same(3), theme::bg_elevated());
+            let h = (clamped * rect.height()).max(0.0);
+            if h > 1.0 {
+                let col = if clamped > 0.92 {
+                    theme::accent_warn()
+                } else if clamped > 0.72 {
+                    theme::accent_violet()
+                } else {
+                    theme::accent_mint()
+                };
+                p.rect_filled(
+                    Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - h), rect.max),
+                    CornerRadius::same(3),
+                    col,
+                );
+            }
+        }
+        theme::MeterStyle::SegmentedLed => {
+            const SEGS: usize = 14;
+            let gap = 2.0_f32;
+            let seg_h = ((rect.height() - gap * (SEGS as f32 - 1.0)) / SEGS as f32).max(2.0);
+            let lit = (clamped * SEGS as f32).round() as usize;
+            for s in 0..SEGS {
+                let y1 = rect.bottom() - s as f32 * (seg_h + gap);
+                let y0 = y1 - seg_h;
+                let sr = Rect::from_min_max(Pos2::new(rect.left(), y0), Pos2::new(rect.right(), y1));
+                let frac = s as f32 / (SEGS - 1) as f32;
+                let on_col = if frac > 0.82 {
+                    theme::accent_warn()
+                } else if frac > 0.56 {
+                    theme::accent()
+                } else {
+                    theme::accent_mint()
+                };
+                let fill = if s < lit {
+                    on_col
+                } else {
+                    with_alpha(theme::knob_ring(), if theme::current().is_light { 72 } else { 52 })
+                };
+                p.rect_filled(sr, 1.0, fill);
+            }
+        }
     }
 }
