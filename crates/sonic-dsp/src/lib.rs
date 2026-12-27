@@ -5,7 +5,7 @@ pub mod fac;
 pub mod presets;
 pub mod reverb;
 
-pub use biquad::{flush_denormal, sanitize_sample, FilterKind, KWeighting, LinkwitzRiley3Band, LinkwitzRiley4, StereoBiquad};
+pub use biquad::{flush_denormal, sanitize_sample, FilterKind, KWeighting, LinkwitzRiley3Band, LinkwitzRiley4, StereoBiquad, StereoSvf};
 pub use dynamics::{DynamicProcessor, SoftLimiter, CROSSOVER_HIGH_HZ, CROSSOVER_LOW_HZ, TRUE_PEAK_CEILING};
 pub use enhancer::{AtomicParams, DspChain, HadUpParams, DEFAULT_EQ_FREQS, NUM_EQ_BANDS};
 pub use fac::{parse_autoeq_txt, parse_fac};

@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
-use crate::biquad::{fast_tanh, flush_denormal_fast, sanitize_sample, DcBlocker, FilterKind, KWeighting, StereoBiquad};
+use crate::biquad::{fast_tanh, flush_denormal_fast, sanitize_sample, DcBlocker, FilterKind, KWeighting, StereoBiquad, StereoSvf};
 use crate::dynamics::{DynamicProcessor, SoftLimiter};
 use crate::reverb::AmbienceReverb;
 
@@ -231,8 +231,8 @@ pub struct DspChain {
     // Clarity presence shelf + high-pass harmonic exciter split
     clarity_shelf: StereoBiquad,
     clarity_tap_hp: StereoBiquad,
-    // 10-band parametric EQ
-    eq_bands: [StereoBiquad; NUM_EQ_BANDS],
+    // 10-band parametric EQ (Cytomic TPT SVF — zipper-free & modulation-stable)
+    eq_bands: [StereoSvf; NUM_EQ_BANDS],
     eq_active: [bool; NUM_EQ_BANDS],
     // Spatial ambience
     ambience: AmbienceReverb,
@@ -297,7 +297,7 @@ impl DspChain {
             bass_tap_lp: StereoBiquad::identity(),
             clarity_shelf: StereoBiquad::identity(),
             clarity_tap_hp: StereoBiquad::identity(),
-            eq_bands: [StereoBiquad::identity(); NUM_EQ_BANDS],
+            eq_bands: [StereoSvf::identity(); NUM_EQ_BANDS],
             eq_active: [false; NUM_EQ_BANDS],
             ambience: AmbienceReverb::new(sr),
             dynamics: DynamicProcessor::new(sr),
@@ -416,6 +416,9 @@ impl DspChain {
         let (bl, br) = balance_gains(p.balance);
         self.s_bal_l = bl;
         self.s_bal_r = br;
+        for b in &mut self.eq_bands {
+            b.snap();
+        }
     }
 
     /// Current K-weighted A/B loudness match compensation in dB.

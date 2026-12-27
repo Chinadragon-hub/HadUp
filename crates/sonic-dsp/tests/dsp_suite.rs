@@ -535,6 +535,49 @@ fn per_band_q_changes_single_band_independently() {
 }
 
 #[test]
+fn tpt_svf_rapid_sweep_stays_click_free_and_finite() {
+    use sonic_dsp::StereoSvf;
+    let mut svf = StereoSvf::identity();
+    svf.set_params(FilterKind::Peak, 48_000.0, 400.0, 2.0, 0.0);
+    let mut max_delta = 0.0_f32;
+    let mut prev = 0.0_f32;
+    for i in 0..48_000 {
+        if i % 64 == 0 {
+            let phase = (i as f32) / 48_000.0;
+            let f = 120.0 + (12_000.0 - 120.0) * (0.5 + 0.5 * (phase * 18.0).sin());
+            let g = 10.0 * (phase * 12.0).cos();
+            svf.set_params(FilterKind::Peak, 48_000.0, f, 2.2, g);
+        }
+        let x = (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin() * 0.25;
+        let (y, _) = svf.process_stereo(x, x);
+        assert!(y.is_finite(), "SVF produced non-finite output at sample {i}");
+        assert!(y.abs() < 4.0, "SVF blew up to {y} at sample {i}");
+        if i > 200 {
+            max_delta = max_delta.max((y - prev).abs());
+        }
+        prev = y;
+    }
+    assert!(max_delta < 0.35, "SVF sweep showed excessive discontinuity delta={max_delta}");
+}
+
+#[test]
+fn tpt_svf_matches_exact_magnitude_across_types() {
+    use sonic_dsp::StereoSvf;
+    let mut svf = StereoSvf::identity();
+    svf.set_params(FilterKind::Peak, 48_000.0, 1_000.0, 1.4, 6.0);
+    assert!((svf.magnitude_db(48_000.0, 1_000.0) - 6.0).abs() < 0.05);
+    assert!(svf.magnitude_db(48_000.0, 40.0).abs() < 0.1);
+
+    svf.set_params(FilterKind::LowShelf, 48_000.0, 120.0, 0.707, 6.0);
+    assert!((svf.magnitude_db(48_000.0, 20.0) - 6.0).abs() < 0.15);
+    assert!(svf.magnitude_db(48_000.0, 10_000.0).abs() < 0.1);
+
+    svf.set_params(FilterKind::HighShelf, 48_000.0, 6_000.0, 0.707, 6.0);
+    assert!((svf.magnitude_db(48_000.0, 18_000.0) - 6.0).abs() < 0.2);
+    assert!(svf.magnitude_db(48_000.0, 100.0).abs() < 0.1);
+}
+
+#[test]
 fn atomic_params_100k_concurrent_stress() {
     let atomics = Arc::new(AtomicParams::new(&HadUpParams::default()));
     let a_w = atomics.clone();

@@ -3,6 +3,17 @@
 All notable changes to **HadUp** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Cytomic TPT SVF Equalizer Engine (`StereoSvf`)**: Upgraded the 10-band parametric EQ from raw RBJ Direct Form II Transposed biquads to Andy Simper's Trapezoidal TPT State Variable Filter with ~4 ms one-pole coefficient smoothing — **unconditionally stable** under rapid sweeps and **100% zipper-free** when dragging EQ nodes or switching presets live.
+- **Exact Closed-Form SVF Response Plotting**: `StereoSvf::magnitude_db` evaluates the exact complex trapezoidal transfer function for all 5 filter types.
+- **Modulation & Accuracy Tests**: Added `tpt_svf_rapid_sweep_stays_click_free_and_finite` and `tpt_svf_matches_exact_magnitude_across_types`.
+- **`--diagnose` Headless Audio Probe**: Running `HadUp.exe --diagnose` prints live JSON diagnostics (all render/capture endpoints, `CABLE Input` selection, Bluetooth A2DP vs HFP classification, and `IAudioClient3` hardware period constraints) without opening a GUI window.
+
+### Engineering Note
+- Intentionally retained VB-Audio Virtual Cable over an unsigned `audiodg.exe` Windows APO because unsigned APOs require Windows Test Signing Mode, which triggers anti-cheat bans in live multiplayer games (e.g., Rust, BloodStrike).
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

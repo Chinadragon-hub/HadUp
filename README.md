@@ -25,7 +25,7 @@
 
 - **Ultra-Low Resource Footprint** — ~`0.94%–1.25%` of 1 core when minimized to tray (down from `96.25%` baseline), `0.14%–0.51%` DSP CPU, zero-allocation real-time audio path, and zero forced working-set trimming on active audio threads.
 - **Studio-Grade `f32` DSP Pipeline (`sonic-dsp`)** — zero runtime dependencies, portable straight to a future Windows APO:
-  - 10-band interactive parametric EQ (`Peak`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`) with drag-to-gain, scroll-to-Q, double-click reset, and right-click filter types.
+  - 10-band interactive parametric EQ (**Cytomic TPT State Variable Filter** with ~4 ms zipper-free coefficient smoothing, per-band independent `Q`, `Peak`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`) with drag-to-gain, scroll-to-Q (`Shift+Scroll` global), double-click reset, right-click filter types, and EQ-only ghost curve.
   - Pre/post **4096-point FFT spectrum analyzer** (~11.7 Hz/bin @ 48 kHz).
   - Enhancer suite: `Clarity`, `Ambience`, `Surround`, `Dynamic`, `Bass`, `Crossfeed`, `Volume Leveling`, `Balance`, and K-weighted loudness-matched **A/B Match**.
   - `10 Hz` DC blocker, AutoEq negative-preamp headroom protection, unity-decay AGC, **3-sample lookahead `SoftLimiter` (`-0.30 dBTP`)**, and clean tail flushes when bypassing effects.
@@ -148,6 +148,7 @@ HadUp enforces a single instance via `Local\HadUp_SingleInstance_v1`. Passing fl
 | `--output` | `--output="Speakers"` | Match & switch render output device by substring |
 | `--theme` | `--theme=cyberpunk` | Switch active theme (`obsidian`, `catppuccin`, `analog`, `midnight`, `frost`, `christmas`, `cyberpunk`, `aurora`, `synthwave`) |
 | `--show-themes` | `--show-themes` | Open the `STUDIO THEMES` popover |
+| `--diagnose` | `--diagnose` | Print live JSON audio/BT/`IAudioClient3` diagnostics and exit |
 | `--minimized` | `--minimized` | Launch hidden to system tray (0 FPS idle UI) |
 
 Runtime telemetry is exported continuously to `%APPDATA%\HadUp\state.json`, and settings/theme preferences persist in `%APPDATA%\HadUp\config.json`.

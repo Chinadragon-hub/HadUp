@@ -263,6 +263,230 @@ pub(crate) fn flush_denormal_fast(x: f32) -> f32 {
     if x.abs() < 1.0e-20 { 0.0 } else { x }
 }
 
+/// Cytomic / Zavalishin Trapezoidal TPT State Variable Filter (stereo, zero allocations).
+/// Unconditionally stable under rapid parameter modulation with built-in coefficient smoothing
+/// to eliminate zipper noise while dragging EQ nodes or switching presets live.
+#[derive(Clone, Copy, Debug)]
+pub struct StereoSvf {
+    // Active smoothed coefficients
+    a1: f32,
+    a2: f32,
+    a3: f32,
+    m0: f32,
+    m1: f32,
+    m2: f32,
+    // Target coefficients (for zipper-free ramping)
+    ta1: f32,
+    ta2: f32,
+    ta3: f32,
+    tm0: f32,
+    tm1: f32,
+    tm2: f32,
+    // Exact magnitude plotting parameters
+    plot_g: f64,
+    plot_k: f64,
+    plot_m0: f64,
+    plot_m1: f64,
+    plot_m2: f64,
+    // Per-channel capacitor integrator states (Left, Right)
+    ic1: [f32; 2],
+    ic2: [f32; 2],
+    smooth_alpha: f32,
+    initialized: bool,
+}
+
+impl Default for StereoSvf {
+    fn default() -> Self {
+        Self::identity()
+    }
+}
+
+impl StereoSvf {
+    #[inline]
+    pub const fn identity() -> Self {
+        Self {
+            a1: 1.0,
+            a2: 0.0,
+            a3: 0.0,
+            m0: 1.0,
+            m1: 0.0,
+            m2: 0.0,
+            ta1: 1.0,
+            ta2: 0.0,
+            ta3: 0.0,
+            tm0: 1.0,
+            tm1: 0.0,
+            tm2: 0.0,
+            plot_g: 0.1,
+            plot_k: 1.0,
+            plot_m0: 1.0,
+            plot_m1: 0.0,
+            plot_m2: 0.0,
+            ic1: [0.0; 2],
+            ic2: [0.0; 2],
+            smooth_alpha: 0.005,
+            initialized: false,
+        }
+    }
+
+    #[inline]
+    pub fn reset(&mut self) {
+        self.ic1 = [0.0; 2];
+        self.ic2 = [0.0; 2];
+    }
+
+    /// Snaps active coefficients straight to targets (used on cold init / offline tests).
+    #[inline]
+    pub fn snap(&mut self) {
+        self.a1 = self.ta1;
+        self.a2 = self.ta2;
+        self.a3 = self.ta3;
+        self.m0 = self.tm0;
+        self.m1 = self.tm1;
+        self.m2 = self.tm2;
+    }
+
+    /// Compute Andy Simper (Cytomic) TPT SVF coefficients in `f64`.
+    pub fn set_params(&mut self, kind: FilterKind, sample_rate: f32, freq: f32, q: f32, gain_db: f32) {
+        let sr_clean = if sample_rate.is_finite() { sample_rate } else { 48_000.0 };
+        let f_clean = if freq.is_finite() { freq } else { 1_000.0 };
+        let q_clean = if q.is_finite() { q } else { 0.70710678 };
+        let g_clean = if gain_db.is_finite() { gain_db } else { 0.0 };
+
+        let sr = sr_clean.max(8_000.0) as f64;
+        let f0 = (f_clean.clamp(10.0, (sr as f32) * 0.48)) as f64;
+        let q_v = q_clean.clamp(0.15, 18.0) as f64;
+        let g_db = g_clean.clamp(-24.0, 24.0) as f64;
+        let a = 10.0_f64.powf(g_db / 40.0);
+        let g_base = (PI * f0 / sr).tan();
+
+        // ~4 ms zipper-free one-pole coefficient smoothing
+        self.smooth_alpha = (1.0 - (-1.0 / (sr * 0.004)).exp()) as f32;
+
+        let (g, k, m0, m1, m2) = match kind {
+            FilterKind::Peak => {
+                if g_db.abs() < 1e-3 {
+                    (g_base, 1.0 / q_v, 1.0, 0.0, 0.0)
+                } else {
+                    let k = 1.0 / (q_v * a);
+                    (g_base, k, 1.0, k * (a * a - 1.0), 0.0)
+                }
+            }
+            FilterKind::LowShelf => {
+                if g_db.abs() < 1e-3 {
+                    (g_base, 1.0 / q_v, 1.0, 0.0, 0.0)
+                } else {
+                    let g = g_base / a.sqrt();
+                    let k = 1.0 / q_v;
+                    (g, k, 1.0, k * (a - 1.0), a * a - 1.0)
+                }
+            }
+            FilterKind::HighShelf => {
+                if g_db.abs() < 1e-3 {
+                    (g_base, 1.0 / q_v, 1.0, 0.0, 0.0)
+                } else {
+                    let g = g_base * a.sqrt();
+                    let k = 1.0 / q_v;
+                    (g, k, a * a, k * (1.0 - a) * a, 1.0 - a * a)
+                }
+            }
+            FilterKind::HighPass => {
+                let k = 1.0 / q_v;
+                (g_base, k, 1.0, -k, -1.0)
+            }
+            FilterKind::LowPass => {
+                let k = 1.0 / q_v;
+                (g_base, k, 0.0, 0.0, 1.0)
+            }
+            FilterKind::AllPass => {
+                let k = 1.0 / q_v;
+                (g_base, k, 1.0, -2.0 * k, 0.0)
+            }
+        };
+
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+
+        self.ta1 = a1 as f32;
+        self.ta2 = a2 as f32;
+        self.ta3 = a3 as f32;
+        self.tm0 = m0 as f32;
+        self.tm1 = m1 as f32;
+        self.tm2 = m2 as f32;
+
+        self.plot_g = g.max(1e-6);
+        self.plot_k = k;
+        self.plot_m0 = m0;
+        self.plot_m1 = m1;
+        self.plot_m2 = m2;
+
+        if !self.initialized {
+            self.snap();
+            self.initialized = true;
+        }
+    }
+
+    #[inline(always)]
+    pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
+        // One-pole smooth coefficients only while actively ramping (zero branch cost when settled)
+        let alpha = self.smooth_alpha;
+        if (self.ta1 - self.a1).abs() > 1e-6
+            || (self.tm1 - self.m1).abs() > 1e-6
+            || (self.tm2 - self.m2).abs() > 1e-6
+            || (self.tm0 - self.m0).abs() > 1e-6
+            || (self.ta2 - self.a2).abs() > 1e-6
+            || (self.ta3 - self.a3).abs() > 1e-6
+        {
+            self.a1 += (self.ta1 - self.a1) * alpha;
+            self.a2 += (self.ta2 - self.a2) * alpha;
+            self.a3 += (self.ta3 - self.a3) * alpha;
+            self.m0 += (self.tm0 - self.m0) * alpha;
+            self.m1 += (self.tm1 - self.m1) * alpha;
+            self.m2 += (self.tm2 - self.m2) * alpha;
+        }
+
+        let v3_l = l - self.ic2[0];
+        let v1_l = self.a1 * self.ic1[0] + self.a2 * v3_l;
+        let v2_l = self.ic2[0] + self.a2 * self.ic1[0] + self.a3 * v3_l;
+        self.ic1[0] = 2.0 * v1_l - self.ic1[0];
+        self.ic2[0] = 2.0 * v2_l - self.ic2[0];
+        let out_l = self.m0 * l + self.m1 * v1_l + self.m2 * v2_l;
+
+        let v3_r = r - self.ic2[1];
+        let v1_r = self.a1 * self.ic1[1] + self.a2 * v3_r;
+        let v2_r = self.ic2[1] + self.a2 * self.ic1[1] + self.a3 * v3_r;
+        self.ic1[1] = 2.0 * v1_r - self.ic1[1];
+        self.ic2[1] = 2.0 * v2_r - self.ic2[1];
+        let out_r = self.m0 * r + self.m1 * v1_r + self.m2 * v2_r;
+
+        (out_l, out_r)
+    }
+
+    #[inline(always)]
+    pub fn flush_states(&mut self) {
+        self.ic1[0] = flush_denormal(self.ic1[0]);
+        self.ic1[1] = flush_denormal(self.ic1[1]);
+        self.ic2[0] = flush_denormal(self.ic2[0]);
+        self.ic2[1] = flush_denormal(self.ic2[1]);
+    }
+
+    /// Exact closed-form magnitude response in dB at frequency `freq`.
+    pub fn magnitude_db(&self, sample_rate: f32, freq: f32) -> f32 {
+        let sr = sample_rate.max(8_000.0) as f64;
+        let f = (freq as f64).clamp(1.0, sr * 0.499);
+        let u = (PI * f / sr).tan() / self.plot_g;
+        let u2 = u * u;
+        let d_re = 1.0 - u2;
+        let d_im = self.plot_k * u;
+        let n_re = self.plot_m0 * d_re + self.plot_m2;
+        let n_im = self.plot_m0 * d_im + self.plot_m1 * u;
+        let num_sq = n_re * n_re + n_im * n_im;
+        let den_sq = (d_re * d_re + d_im * d_im).max(1e-24);
+        (10.0 * (num_sq / den_sq).max(1e-12).log10()) as f32
+    }
+}
+
 /// Zero-division smooth C1 saturator (exact slope 1 at 0, asymptotic flat ±1 at ±1.5).
 #[inline(always)]
 pub fn fast_tanh(x: f32) -> f32 {

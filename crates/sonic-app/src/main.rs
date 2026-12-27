@@ -1837,7 +1837,47 @@ fn truncate(s: &str, max_chars: usize) -> String {
     }
 }
 
+fn print_audio_diagnostics() {
+    let devs = enumerate_devices().unwrap_or_default();
+    let cable = find_vbcable_render_device(&devs).map(|d| serde_json::json!({
+        "id": d.id,
+        "name": d.name,
+        "is_default": d.is_default,
+    }));
+    let period = sonic_engine::query_shared_engine_period(None).map(|p| serde_json::json!({
+        "sample_rate": p.sample_rate,
+        "min_frames": p.min_frames,
+        "default_frames": p.default_frames,
+        "max_frames": p.max_frames,
+        "fundamental_frames": p.fundamental_frames,
+        "min_ms": p.min_ms(),
+        "default_ms": p.default_ms(),
+    }));
+    let render: Vec<_> = devs.render.iter().map(|d| serde_json::json!({
+        "id": d.id,
+        "name": d.name,
+        "is_default": d.is_default,
+        "is_virtual_cable": d.is_virtual_cable,
+        "is_hands_free": is_hands_free_name(&d.name),
+        "is_bt_stereo": is_bluetooth_or_headset_name(&d.name),
+    })).collect();
+    let out = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "vbcable_input": cable,
+        "shared_engine_period": period,
+        "render_devices": render,
+        "capture_count": devs.capture.len(),
+    });
+    if let Ok(s) = serde_json::to_string_pretty(&out) {
+        println!("{s}");
+    }
+}
+
 fn main() -> eframe::Result<()> {
+    if std::env::args().any(|a| a == "--diagnose") {
+        print_audio_diagnostics();
+        return Ok(());
+    }
     let (mut cli, has_flags) = parse_cli();
 
     // Real OS-level single-instance mutex (never fooled by stale state.json after force-kill!)
