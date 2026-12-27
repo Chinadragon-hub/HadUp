@@ -129,8 +129,10 @@ impl IpcBridge {
                             ctx_bg.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                             ctx_bg.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                             ctx_bg.send_viewport_cmd(egui::ViewportCommand::Focus);
+                            ctx_bg.request_repaint();
+                        } else if !is_hidden {
+                            ctx_bg.request_repaint();
                         }
-                        ctx_bg.request_repaint();
                         win32_wake_ui();
                     } else if is_hidden && (ticks % 42 == 0) {
                         // Low-churn ~5s heartbeat (or immediate on state change) without COM enumeration spam.

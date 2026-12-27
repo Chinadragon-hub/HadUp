@@ -44,13 +44,24 @@ pub fn is_safe_route_output(render_id: Option<&str>, devs: &DeviceList) -> bool 
         .unwrap_or(false)
 }
 
-/// Selects a safe real render device (never a virtual cable) preferring `preferred_id` if safe.
+/// Selects a safe real render device (never a virtual cable; prefers non-Hands-Free stereo).
 pub fn pick_safe_render_device(devs: &DeviceList, preferred_id: Option<&str>) -> Option<String> {
     if is_safe_route_output(preferred_id, devs) {
         return preferred_id.map(|s| s.to_string());
     }
-    // Prefer Windows default if it is a real physical output
-    if let Some(d) = devs.render.iter().find(|d| d.is_default && !d.is_virtual_cable && !is_virtual_cable_name(&d.name)) {
+    // Prefer Windows default if it is a real stereo output
+    if let Some(d) = devs
+        .render
+        .iter()
+        .find(|d| d.is_default && !d.is_virtual_cable && !is_virtual_cable_name(&d.name) && !is_hands_free_name(&d.name))
+    {
+        return Some(d.id.clone());
+    }
+    if let Some(d) = devs
+        .render
+        .iter()
+        .find(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name) && !is_hands_free_name(&d.name))
+    {
         return Some(d.id.clone());
     }
     devs.render
@@ -59,17 +70,36 @@ pub fn pick_safe_render_device(devs: &DeviceList, preferred_id: Option<&str>) ->
         .map(|d| d.id.clone())
 }
 
-/// Finds the VB-Audio Virtual Cable render endpoint (`CABLE Input`) used to capture system audio.
+/// Finds the primary 2ch VB-Audio Virtual Cable render endpoint (`CABLE Input`), strictly
+/// avoiding `CABLE In 16ch` which often sorts earlier in Windows MMDevices order.
 pub fn find_vbcable_render_device(devs: &DeviceList) -> Option<&AudioDeviceInfo> {
+    if let Some(exact) = devs.render.iter().find(|d| {
+        let low = d.name.to_lowercase();
+        low.contains("cable input") && !low.contains("16ch")
+    }) {
+        return Some(exact);
+    }
     devs.render.iter().find(|d| {
         let low = d.name.to_lowercase();
-        low.contains("cable input") || (low.contains("vb-audio") && low.contains("cable"))
+        low.contains("vb-audio") && low.contains("cable") && !low.contains("16ch")
     })
 }
 
-/// Heuristic identifying Bluetooth / wireless / headphone endpoints that should be auto-routed
-/// immediately upon connection.
+/// Returns true for low-bandwidth mono Bluetooth HFP / Hands-Free telephony endpoints that
+/// should never be chosen automatically over stereo A2DP `Headphones`.
+pub fn is_hands_free_name(name: &str) -> bool {
+    let low = name.to_lowercase();
+    ["hands-free", "ag audio", " hfp"]
+        .iter()
+        .any(|k| low.contains(k))
+}
+
+/// Heuristic identifying stereo Bluetooth / wireless / headphone endpoints that should be
+/// auto-routed immediately upon connection (excluding mono Hands-Free telephony endpoints).
 pub fn is_bluetooth_or_headset_name(name: &str) -> bool {
+    if is_hands_free_name(name) {
+        return false;
+    }
     let low = name.to_lowercase();
     [
         "airpods",
@@ -84,7 +114,6 @@ pub fn is_bluetooth_or_headset_name(name: &str) -> bool {
         "beats",
         "sennheiser",
         "jabra",
-        "hands-free",
         "stereo)",
     ]
     .iter()
@@ -92,9 +121,9 @@ pub fn is_bluetooth_or_headset_name(name: &str) -> bool {
 }
 
 /// Pure, unit-testable hot-plug routing selector for `EnhanceRoute` mode.
-/// - If one or more new real (non-virtual-cable) render devices appeared, returns the best new one
-///   (preferring Bluetooth/headset devices, e.g., AirPods Pro or JBL Go connecting).
-/// - If the currently routed device disappeared, returns a safe fallback real device.
+/// - If one or more new real stereo render devices appeared, returns the best new one
+///   (preferring stereo Bluetooth/headset devices, never `Hands-Free` mono HFP).
+/// - If the currently routed device disappeared, returns a safe fallback real stereo device.
 /// - Returns `None` when no routing change is needed.
 pub fn choose_auto_route_target(
     prev_real_ids: &std::collections::HashSet<String>,
@@ -104,18 +133,23 @@ pub fn choose_auto_route_target(
     let new_real: Vec<&AudioDeviceInfo> = devs
         .render
         .iter()
-        .filter(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name) && !prev_real_ids.contains(&d.id))
+        .filter(|d| {
+            !d.is_virtual_cable
+                && !is_virtual_cable_name(&d.name)
+                && !is_hands_free_name(&d.name)
+                && !prev_real_ids.contains(&d.id)
+        })
         .collect();
 
     if !new_real.is_empty() {
-        // Prefer Bluetooth/headset devices when multiple endpoints appear together.
+        // Prefer stereo Bluetooth/headset devices when multiple endpoints appear together.
         if let Some(bt) = new_real.iter().find(|d| is_bluetooth_or_headset_name(&d.name)) {
             return Some((*bt).clone());
         }
         return Some(new_real[0].clone());
     }
 
-    // Current device unplugged/disabled -> fall back cleanly to another real physical output.
+    // Current device unplugged/disabled -> fall back cleanly to another real stereo output.
     if let Some(cur) = current_render_id.filter(|s| !s.is_empty()) {
         if !is_safe_route_output(Some(cur), devs) {
             if let Some(fb_id) = pick_safe_render_device(devs, None) {

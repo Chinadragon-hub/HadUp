@@ -457,13 +457,23 @@ pub fn interactive_eq_canvas(
     } else if resp.clicked() && hovered_idx.is_none() {
         *ctx_menu_node = None;
     }
-    if let Some(_idx) = hovered_idx {
+    if let Some(idx) = hovered_idx {
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
         if scroll.abs() > 0.2 {
-            let q_next = (params.filter_q + scroll * 0.008).clamp(0.4, 3.5);
-            if (q_next - params.filter_q).abs() > 0.005 {
-                params.filter_q = q_next;
-                changed = true;
+            let all_bands = ui.input(|i| i.modifiers.shift);
+            if all_bands {
+                let q_next = (params.filter_q + scroll * 0.008).clamp(0.4, 4.0);
+                if (q_next - params.filter_q).abs() > 0.005 {
+                    params.filter_q = q_next;
+                    params.eq_qs = [q_next; NUM_EQ_BANDS];
+                    changed = true;
+                }
+            } else {
+                let q_next = (params.eq_qs[idx] + scroll * 0.008).clamp(0.4, 4.0);
+                if (q_next - params.eq_qs[idx]).abs() > 0.005 {
+                    params.eq_qs[idx] = q_next;
+                    changed = true;
+                }
             }
         }
     }
@@ -518,7 +528,7 @@ pub fn interactive_eq_canvas(
             let f = params.eq_freqs[idx];
             let f_str = if f >= 1000.0 { format!("{:.1} kHz", f / 1000.0) } else { format!("{f:.0} Hz") };
             let g = params.eq_gains_db[idx];
-            let hud_txt = format!("{}  ·  {}  ·  {:+.1} dB  ·  Q {:.2}", params.eq_kinds[idx].short_label(), f_str, g, params.filter_q);
+            let hud_txt = format!("{}  ·  {}  ·  {:+.1} dB  ·  Q {:.2}", params.eq_kinds[idx].short_label(), f_str, g, params.eq_qs[idx]);
             let hud_w = 186.0;
             let hud_h = 22.0;
             let hud_x = (np.x - hud_w * 0.5).clamp(plot.left() + 4.0, plot.right() - hud_w - 4.0);

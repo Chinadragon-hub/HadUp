@@ -24,9 +24,10 @@ use ipc::IpcBridge;
 use ipc::pick_safe_ipc_output;
 use sonic_dsp::{builtin_presets, AtomicParams, DspChain, HadUpParams, Preset, NUM_EQ_BANDS};
 use sonic_engine::{
-    enumerate_devices, is_safe_route_output, match_device_by_name, pick_safe_render_device,
-    query_safe_buffer_ms, set_default_render_device, AudioEngine, DeviceList, EngineConfig,
-    EngineMode, SpectrumState,
+    enumerate_devices, find_vbcable_render_device, is_bluetooth_or_headset_name,
+    is_hands_free_name, is_safe_route_output, is_virtual_cable_name, match_device_by_name,
+    pick_safe_render_device, query_safe_buffer_ms, set_default_render_device, AudioEngine,
+    DeviceList, EngineConfig, EngineMode, SpectrumState,
 };
 use tray::{TrayAction, TrayState};
 use watcher::{SystemWatcher, WatchEvent};
@@ -125,8 +126,34 @@ impl HadUpApp {
         }
         // Anti-feedback guard: NEVER let EnhanceRoute output into a virtual cable
         if cfg.engine_mode() == EngineMode::EnhanceRoute {
+            if cfg.auto_switch_devices {
+                // Startup BT priority: if stereo Bluetooth headphones (e.g. AirPods Pro #8) are already
+                // connected, route straight to them (never Hands-Free HFP!) and apply their profile.
+                if let Some(bt) = devices.render.iter().find(|d| {
+                    !d.is_virtual_cable
+                        && !is_virtual_cable_name(&d.name)
+                        && !is_hands_free_name(&d.name)
+                        && is_bluetooth_or_headset_name(&d.name)
+                }) {
+                    cfg.render_device_id = Some(bt.id.clone());
+                    if let Some(target_id) = match_device_profile(&bt.name, &cfg.device_profiles) {
+                        if let Some(p) = presets.iter().find(|p| p.id == target_id) {
+                            cfg.active_preset = p.id.clone();
+                            cfg.apply_params(&p.params);
+                        }
+                    }
+                }
+            }
             if let Some(safe_out) = pick_safe_render_device(&devices, cfg.render_device_id.as_deref()) {
                 cfg.render_device_id = Some(safe_out);
+            }
+            // Keep Windows default playback locked to 2ch CABLE Input (never CABLE In 16ch!)
+            if cfg.auto_route_cable {
+                if let Some(cable) = find_vbcable_render_device(&devices) {
+                    if !cable.is_default {
+                        let _ = set_default_render_device(&cable.id);
+                    }
+                }
             }
         }
 
@@ -163,17 +190,33 @@ impl HadUpApp {
         );
 
         let ctx_hk = cc.egui_ctx.clone();
+        let vis_hk = window_vis_flag.clone();
         let hotkeys = HotkeyManager::start(move || {
-            ctx_hk.request_repaint();
+            if vis_hk.load(std::sync::atomic::Ordering::Acquire) {
+                ctx_hk.request_repaint();
+            }
             win32_wake_ui();
         });
         let ctx_w = cc.egui_ctx.clone();
+        let vis_w = window_vis_flag.clone();
         let watcher = SystemWatcher::start(move || {
-            ctx_w.request_repaint();
+            // Avoid calling request_repaint() while hidden (prevents AMD OpenGL SwapBuffers 99% spin!)
+            if vis_w.load(std::sync::atomic::Ordering::Acquire) {
+                ctx_w.request_repaint();
+            }
             win32_wake_ui();
         });
 
-        let tray = TrayState::new(cc.egui_ctx.clone());
+        let tray_list: Vec<(String, String)> = presets
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect();
+        let tray = TrayState::new(
+            cc.egui_ctx.clone(),
+            window_vis_flag.clone(),
+            &tray_list,
+            params.enabled,
+        );
         let start_minimized = initial_cmd.minimized;
         let mut app = Self {
             presets,
@@ -240,6 +283,14 @@ impl HadUpApp {
         let mut all = builtin_presets();
         all.extend(AppConfig::load_user_presets_from(&AppConfig::presets_dir()));
         self.presets = all;
+        if let Some(tray) = &mut self.tray {
+            let tray_list: Vec<(String, String)> = self
+                .presets
+                .iter()
+                .map(|p| (p.id.clone(), p.name.clone()))
+                .collect();
+            tray.rebuild_presets(&tray_list, self.params.enabled);
+        }
     }
 
     fn current_output_name(&self) -> String {
@@ -681,11 +732,16 @@ impl HadUpApp {
                     changed = true;
                 }
                 ui.add_space(4.0);
+                let active_q = self
+                    .dragging_node
+                    .map(|i| self.params.eq_qs[i])
+                    .unwrap_or(self.params.filter_q);
                 ui.label(
-                    RichText::new(format!("Q {:.2}", self.params.filter_q))
+                    RichText::new(format!("Q {:.2}", active_q))
                         .size(10.0)
                         .color(theme::text_mid()),
-                );
+                )
+                .on_hover_text("Scroll over any EQ node for per-band Q (Shift+Scroll for all bands)");
             });
         });
 
@@ -845,6 +901,67 @@ impl HadUpApp {
                                         {
                                             rename_req = Some((cp.id.clone(), new_n));
                                         }
+                                    });
+                                });
+                            }
+                        }
+
+                        // Device auto-profile bindings (GUI picker, no manual JSON editing needed!)
+                        let real_devs: Vec<(String, String)> = self
+                            .devices
+                            .render
+                            .iter()
+                            .filter(|d| {
+                                !d.is_virtual_cable
+                                    && !is_virtual_cable_name(&d.name)
+                                    && !is_hands_free_name(&d.name)
+                            })
+                            .map(|d| (d.id.clone(), d.name.clone()))
+                            .collect();
+                        if !real_devs.is_empty() {
+                            ui.add_space(8.0);
+                            ui.separator();
+                            ui.label(RichText::new("DEVICE AUTO-PROFILES").size(9.2).strong().color(theme::accent()));
+                            let preset_opts: Vec<(String, String)> = self
+                                .presets
+                                .iter()
+                                .map(|p| (p.id.clone(), p.name.clone()))
+                                .collect();
+                            for (_id, dev_name) in real_devs {
+                                let dev_key = dev_name.to_lowercase();
+                                let cur_match = match_device_profile(&dev_name, &self.cfg.device_profiles);
+                                let sel_lbl = cur_match
+                                    .as_deref()
+                                    .and_then(|pid| preset_opts.iter().find(|(id, _)| id == pid))
+                                    .map(|(_, n)| n.as_str())
+                                    .unwrap_or("(none)");
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(truncate(&dev_name, 21))
+                                            .size(10.0)
+                                            .color(theme::text_mid()),
+                                    )
+                                    .on_hover_text(&dev_name);
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        egui::ComboBox::from_id_salt(("dev_prof", &dev_key))
+                                            .width(106.0)
+                                            .selected_text(truncate(sel_lbl, 13))
+                                            .show_ui(ui, |ui| {
+                                                if ui.selectable_label(cur_match.is_none(), "(none)").clicked() {
+                                                    self.cfg.device_profiles.retain(|k, _| {
+                                                        !dev_key.contains(&k.trim().to_lowercase())
+                                                    });
+                                                    self.cfg.save();
+                                                }
+                                                for (pid, pname) in &preset_opts {
+                                                    let is_s = cur_match.as_deref() == Some(pid.as_str());
+                                                    if ui.selectable_label(is_s, pname).clicked() {
+                                                        self.cfg.device_profiles.insert(dev_key.clone(), pid.clone());
+                                                        self.cfg.save();
+                                                        self.flash_preset_msg(format!("{} → {pname}", truncate(&dev_name, 14)));
+                                                    }
+                                                }
+                                            });
                                     });
                                 });
                             }
@@ -1489,7 +1606,7 @@ impl eframe::App for HadUpApp {
         for act in tray_actions {
             match act {
                 TrayAction::Show => self.show_from_tray(ctx),
-                TrayAction::SetPreset(id) => {
+                TrayAction::SetPresetId(id) => {
                     if let Some(p) = self.presets.iter().find(|p| p.id == id).cloned() {
                         self.select_preset(&p);
                     }

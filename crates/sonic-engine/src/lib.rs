@@ -4,7 +4,7 @@ pub mod spectrum;
 
 pub use devices::{
     choose_auto_route_target, enumerate_devices, find_vbcable_render_device,
-    is_bluetooth_or_headset_name, is_safe_route_output, is_virtual_cable_name,
+    is_bluetooth_or_headset_name, is_hands_free_name, is_safe_route_output, is_virtual_cable_name,
     match_device_by_name, pick_safe_render_device, set_default_render_device, AudioDeviceInfo,
     DeviceEventWatcher, DeviceList,
 };

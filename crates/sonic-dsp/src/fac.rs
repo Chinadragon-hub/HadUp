@@ -246,6 +246,7 @@ pub fn parse_autoeq_txt(text: &str, name: &str) -> Result<Preset, String> {
         params.eq_kinds[idx] = *kind;
         params.eq_freqs[idx] = *freq;
         params.eq_gains_db[idx] = *gain;
+        params.eq_qs[idx] = q.clamp(0.4, 3.5);
         q_sum += *q;
     }
     params.filter_q = (q_sum / parsed.len() as f32).clamp(0.4, 3.5);

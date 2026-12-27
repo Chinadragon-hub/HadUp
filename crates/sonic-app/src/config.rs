@@ -46,6 +46,8 @@ pub struct UserPresetFile {
     #[serde(default = "default_q")]
     pub filter_q: f32,
     #[serde(default)]
+    pub eq_qs: Option<[f32; NUM_EQ_BANDS]>,
+    #[serde(default)]
     pub volume_leveling: f32,
     #[serde(default)]
     pub crossfeed: f32,
@@ -81,6 +83,7 @@ impl UserPresetFile {
             eq_gains_db: p.params.eq_gains_db,
             eq_kinds: std::array::from_fn(|i| p.params.eq_kinds[i].as_str().to_string()),
             filter_q: p.params.filter_q,
+            eq_qs: Some(p.params.eq_qs),
             volume_leveling: p.params.volume_leveling,
             crossfeed: p.params.crossfeed,
             loudness_match: p.params.loudness_match,
@@ -110,6 +113,10 @@ impl UserPresetFile {
                 eq_gains_db: self.eq_gains_db,
                 eq_kinds: std::array::from_fn(|i| FilterKind::from_str_lossy(&self.eq_kinds[i])),
                 filter_q: self.filter_q.clamp(0.25, 8.0),
+                eq_qs: self
+                    .eq_qs
+                    .map(|qs| qs.map(|q| q.clamp(0.25, 8.0)))
+                    .unwrap_or([self.filter_q.clamp(0.25, 8.0); NUM_EQ_BANDS]),
                 volume_leveling: self.volume_leveling.clamp(0.0, 1.0),
                 crossfeed: self.crossfeed.clamp(0.0, 1.0),
                 loudness_match: self.loudness_match,
@@ -210,6 +217,8 @@ pub struct AppConfig {
     #[serde(default = "default_eq_freqs")]
     pub eq_freqs: [f32; NUM_EQ_BANDS],
     pub filter_q: f32,
+    #[serde(default)]
+    pub eq_qs: Option<[f32; NUM_EQ_BANDS]>,
     pub volume_leveling: f32,
     #[serde(default)]
     pub crossfeed: f32,
@@ -250,6 +259,7 @@ impl Default for AppConfig {
             eq_kinds: default_eq_kinds(),
             eq_freqs: DEFAULT_EQ_FREQS,
             filter_q: 1.0,
+            eq_qs: Some([1.0; NUM_EQ_BANDS]),
             volume_leveling: 0.0,
             crossfeed: 0.0,
             loudness_match: false,
@@ -439,6 +449,10 @@ impl AppConfig {
             eq_gains_db: self.eq_gains_db,
             eq_kinds: std::array::from_fn(|i| FilterKind::from_str_lossy(&self.eq_kinds[i])),
             filter_q: self.filter_q,
+            eq_qs: self
+                .eq_qs
+                .map(|qs| qs.map(|q| q.clamp(0.25, 8.0)))
+                .unwrap_or([self.filter_q.clamp(0.25, 8.0); NUM_EQ_BANDS]),
             volume_leveling: self.volume_leveling,
             crossfeed: self.crossfeed,
             loudness_match: self.loudness_match,
@@ -459,6 +473,7 @@ impl AppConfig {
         self.eq_gains_db = p.eq_gains_db;
         self.eq_kinds = std::array::from_fn(|i| p.eq_kinds[i].as_str().to_string());
         self.filter_q = p.filter_q;
+        self.eq_qs = Some(p.eq_qs);
         self.volume_leveling = p.volume_leveling;
         self.crossfeed = p.crossfeed;
         self.loudness_match = p.loudness_match;

@@ -515,6 +515,26 @@ fn atomic_params_clamps_nan_inf_and_out_of_range() {
 }
 
 #[test]
+fn per_band_q_changes_single_band_independently() {
+    let mut wide = HadUpParams::default();
+    wide.eq_gains_db[4] = 6.0;
+    wide.eq_qs[4] = 0.5;
+
+    let mut narrow = wide.clone();
+    narrow.eq_qs[4] = 4.0;
+
+    let mut d_wide = DspChain::new(48_000.0);
+    d_wide.apply_params(wide);
+    let mut d_narrow = DspChain::new(48_000.0);
+    d_narrow.apply_params(narrow);
+
+    // Off-center frequency (1.5x center of band 4 = ~1207 Hz): wide Q retains more boost than narrow Q
+    let g_wide = d_wide.eq_only_response_db(1207.0);
+    let g_narrow = d_narrow.eq_only_response_db(1207.0);
+    assert!(g_wide > g_narrow + 1.0, "expected wide Q ({g_wide:.2} dB) > narrow Q ({g_narrow:.2} dB)");
+}
+
+#[test]
 fn atomic_params_100k_concurrent_stress() {
     let atomics = Arc::new(AtomicParams::new(&HadUpParams::default()));
     let a_w = atomics.clone();

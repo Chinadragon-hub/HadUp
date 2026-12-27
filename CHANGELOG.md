@@ -3,6 +3,20 @@
 All notable changes to **HadUp** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-27
+
+### Added
+- **Per-Band EQ `Q` (`eq_qs: [f32; 10]`)**: Scroll directly over any EQ node to tune that band's independent `Q` (hold `Shift+Scroll` to scale all 10 bands globally); AutoEq imports preserve exact per-band `Q` values; backwards-compatible with legacy JSON presets/configs.
+- **Full System Tray Preset Menu**: Right-click tray menu dynamically lists **all** built-in, imported (`.fac` / AutoEq), and studio presets (rebuilt automatically on save/import/rename/delete).
+- **GUI Device Auto-Profile Picker**: Bind any connected real/Bluetooth output directly to a preset inside the `+` drawer (`DEVICE AUTO-PROFILES`) without editing `config.json`.
+
+### Fixed
+- **Live AirPods Pro Auto-Routing Fixes**:
+  - `find_vbcable_render_device` now strictly selects 2ch `CABLE Input` and ignores `CABLE In 16ch`.
+  - `is_hands_free_name` strictly excludes mono 16 kHz `Hands-Free` / `AG Audio` endpoints so HadUp always routes to stereo A2DP `Headphones` (e.g., `Headphones (AirPods Pro #8)`).
+  - Startup auto-routing immediately attaches to already-connected stereo Bluetooth headphones and locks `CABLE Input` as Windows default playback.
+- **Eliminated Hidden-Tray 99% AMD GL CPU Spin**: Stopped calling `ctx.request_repaint()` from `watcher`, `hotkeys`, `tray`, and `ipc` while the window is hidden (`WM_NULL` wakes command draining only, zero `SwapBuffers` spin).
+
 ## [1.0.1] - 2026-12-27
 
 ### Fixed

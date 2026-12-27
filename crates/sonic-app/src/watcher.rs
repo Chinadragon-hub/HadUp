@@ -5,8 +5,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use sonic_engine::{
-    choose_auto_route_target, enumerate_devices, find_vbcable_render_device, is_virtual_cable_name,
-    DeviceEventWatcher,
+    choose_auto_route_target, enumerate_devices, find_vbcable_render_device, is_hands_free_name,
+    is_virtual_cable_name, DeviceEventWatcher,
 };
 
 use crate::config::WATCHED_GAMES;
@@ -76,7 +76,11 @@ impl SystemWatcher {
                             let cur_real_ids: HashSet<String> = devs
                                 .render
                                 .iter()
-                                .filter(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name))
+                                .filter(|d| {
+                                    !d.is_virtual_cable
+                                        && !is_virtual_cable_name(&d.name)
+                                        && !is_hands_free_name(&d.name)
+                                })
                                 .map(|d| d.id.clone())
                                 .collect();
 
@@ -100,11 +104,11 @@ impl SystemWatcher {
                                     let removed: Vec<String> =
                                         known_real_ids.difference(&cur_real_ids).cloned().collect();
                                     if !removed.is_empty() {
-                                        if let Some(fb) = devs
-                                            .render
-                                            .iter()
-                                            .find(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name))
-                                        {
+                                        if let Some(fb) = devs.render.iter().find(|d| {
+                                            !d.is_virtual_cable
+                                                && !is_virtual_cable_name(&d.name)
+                                                && !is_hands_free_name(&d.name)
+                                        }) {
                                             if let Ok(mut q) = ev_bg.lock() {
                                                 q.push(WatchEvent::RenderRouteSuggested {
                                                     id: fb.id.clone(),

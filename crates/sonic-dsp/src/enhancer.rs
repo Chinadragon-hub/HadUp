@@ -25,6 +25,7 @@ pub struct HadUpParams {
     pub eq_gains_db: [f32; NUM_EQ_BANDS],
     pub eq_kinds: [FilterKind; NUM_EQ_BANDS],
     pub filter_q: f32,
+    pub eq_qs: [f32; NUM_EQ_BANDS],
     pub volume_leveling: f32, // 0.0..=1.0 slow AGC
     pub crossfeed: f32,       // 0.0..=1.0 subtle binaural headphone crossfeed (AirPods Pro tuned)
     pub loudness_match: bool, // K-weighted loudness-matched A/B reference comparison
@@ -46,6 +47,7 @@ impl Default for HadUpParams {
             eq_gains_db: [0.0; NUM_EQ_BANDS],
             eq_kinds: [FilterKind::Peak; NUM_EQ_BANDS],
             filter_q: 1.0,
+            eq_qs: [1.0; NUM_EQ_BANDS],
             volume_leveling: 0.0,
             crossfeed: 0.0,
             loudness_match: false,
@@ -69,6 +71,7 @@ pub struct AtomicParams {
     eq_gains_db: [AtomicU32; NUM_EQ_BANDS],
     eq_kinds: [AtomicU8; NUM_EQ_BANDS],
     filter_q: AtomicU32,
+    eq_qs: [AtomicU32; NUM_EQ_BANDS],
     volume_leveling: AtomicU32,
     crossfeed: AtomicU32,
     balance: AtomicU32,
@@ -113,6 +116,7 @@ impl AtomicParams {
             eq_gains_db: [0.0_f32; NUM_EQ_BANDS].map(|g| AtomicU32::new(g.to_bits())),
             eq_kinds: std::array::from_fn(|_| AtomicU8::new(0)),
             filter_q: AtomicU32::new(1.0_f32.to_bits()),
+            eq_qs: [1.0_f32; NUM_EQ_BANDS].map(|q| AtomicU32::new(q.to_bits())),
             volume_leveling: AtomicU32::new(0),
             crossfeed: AtomicU32::new(0),
             balance: AtomicU32::new(0),
@@ -142,6 +146,7 @@ impl AtomicParams {
             store_f32(&self.eq_freqs[i], clamp_finite(p.eq_freqs[i], 20.0, 20_000.0, DEFAULT_EQ_FREQS[i]));
             store_f32(&self.eq_gains_db[i], clamp_finite(p.eq_gains_db[i], -12.0, 12.0, 0.0));
             self.eq_kinds[i].store(p.eq_kinds[i].to_u8(), Ordering::Relaxed);
+            store_f32(&self.eq_qs[i], clamp_finite(p.eq_qs[i], 0.25, 8.0, clamp_finite(p.filter_q, 0.25, 8.0, 1.0)));
         }
         store_f32(&self.filter_q, clamp_finite(p.filter_q, 0.25, 8.0, 1.0));
         store_f32(&self.volume_leveling, clamp_finite(p.volume_leveling, 0.0, 1.0, 0.0));
@@ -159,10 +164,12 @@ impl AtomicParams {
         let mut eq_freqs = DEFAULT_EQ_FREQS;
         let mut eq_gains_db = [0.0; NUM_EQ_BANDS];
         let mut eq_kinds = [FilterKind::Peak; NUM_EQ_BANDS];
+        let mut eq_qs = [1.0; NUM_EQ_BANDS];
         for i in 0..NUM_EQ_BANDS {
             eq_freqs[i] = load_f32(&self.eq_freqs[i]);
             eq_gains_db[i] = load_f32(&self.eq_gains_db[i]);
             eq_kinds[i] = FilterKind::from_u8(self.eq_kinds[i].load(Ordering::Relaxed));
+            eq_qs[i] = load_f32(&self.eq_qs[i]);
         }
         HadUpParams {
             enabled: self.enabled.load(Ordering::Relaxed),
@@ -177,6 +184,7 @@ impl AtomicParams {
             eq_gains_db,
             eq_kinds,
             filter_q: load_f32(&self.filter_q),
+            eq_qs,
             volume_leveling: load_f32(&self.volume_leveling),
             crossfeed: load_f32(&self.crossfeed),
             balance: load_f32(&self.balance),
@@ -268,6 +276,7 @@ pub struct DspChain {
     cached_eq_freqs: [f32; NUM_EQ_BANDS],
     cached_eq_gains: [f32; NUM_EQ_BANDS],
     cached_eq_kinds: [FilterKind; NUM_EQ_BANDS],
+    cached_eq_qs: [f32; NUM_EQ_BANDS],
     // Binaural headphone crossfeed tuned for AirPods Pro (~0.26 ms ITD + 700 Hz head-shadow LP)
     cf_buf_l: [f32; 64],
     cf_buf_r: [f32; 64],
@@ -326,6 +335,7 @@ impl DspChain {
             cached_eq_freqs: [-1.0; NUM_EQ_BANDS],
             cached_eq_gains: [f32::NAN; NUM_EQ_BANDS],
             cached_eq_kinds: [FilterKind::Peak; NUM_EQ_BANDS],
+            cached_eq_qs: [-1.0; NUM_EQ_BANDS],
             cf_buf_l: [0.0; 64],
             cf_buf_r: [0.0; 64],
             cf_idx: 0,
@@ -445,14 +455,16 @@ impl DspChain {
             self.cached_clarity = p.clarity;
         }
 
-        // 10-band EQ: only recompute bands whose own settings changed (or global sr/q/eq_enabled).
+        // 10-band EQ: only recompute bands whose own settings changed (or global sr/eq_enabled).
         let eq_toggle_dirty = p.eq_enabled != self.cached_eq_enabled;
-        let q_dirty = (p.filter_q - self.cached_filter_q).abs() >= 1e-5;
+        let q_global_dirty = (p.filter_q - self.cached_filter_q).abs() >= 1e-5;
         for i in 0..NUM_EQ_BANDS {
             let kind = p.eq_kinds[i];
+            let band_q = p.eq_qs[i].clamp(0.25, 8.0);
             let band_dirty = sr_dirty
                 || eq_toggle_dirty
-                || q_dirty
+                || q_global_dirty
+                || (band_q - self.cached_eq_qs[i]).abs() >= 1e-5
                 || kind != self.cached_eq_kinds[i]
                 || (p.eq_freqs[i] - self.cached_eq_freqs[i]).abs() >= 1e-3
                 || !((p.eq_gains_db[i] - self.cached_eq_gains[i]).abs() < 1e-4);
@@ -460,16 +472,17 @@ impl DspChain {
                 continue;
             }
             if !p.eq_enabled {
-                self.eq_bands[i].set_params(FilterKind::Peak, sr, p.eq_freqs[i], p.filter_q, 0.0);
+                self.eq_bands[i].set_params(FilterKind::Peak, sr, p.eq_freqs[i], band_q, 0.0);
                 self.eq_active[i] = false;
             } else {
-                self.eq_bands[i].set_params(kind, sr, p.eq_freqs[i], p.filter_q, p.eq_gains_db[i]);
+                self.eq_bands[i].set_params(kind, sr, p.eq_freqs[i], band_q, p.eq_gains_db[i]);
                 self.eq_active[i] = matches!(kind, FilterKind::HighPass | FilterKind::LowPass | FilterKind::AllPass)
                     || p.eq_gains_db[i].abs() >= 1e-3;
             }
             self.cached_eq_kinds[i] = kind;
             self.cached_eq_freqs[i] = p.eq_freqs[i];
             self.cached_eq_gains[i] = p.eq_gains_db[i];
+            self.cached_eq_qs[i] = band_q;
         }
         self.cached_sr = sr;
         self.cached_eq_enabled = p.eq_enabled;

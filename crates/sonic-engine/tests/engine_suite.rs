@@ -309,7 +309,7 @@ fn query_shared_engine_period_returns_sane_constraints_if_supported() {
 #[test]
 fn auto_route_prefers_new_bluetooth_and_falls_back_on_disconnect() {
     use std::collections::HashSet;
-    use sonic_engine::{choose_auto_route_target, find_vbcable_render_device, AudioDeviceInfo, DeviceList};
+    use sonic_engine::{choose_auto_route_target, find_vbcable_render_device, is_hands_free_name, AudioDeviceInfo, DeviceList};
 
     let realtek = AudioDeviceInfo {
         id: "realtek".into(),
@@ -317,35 +317,52 @@ fn auto_route_prefers_new_bluetooth_and_falls_back_on_disconnect() {
         is_default: false,
         is_virtual_cable: false,
     };
+    // Real Windows topology: CABLE In 16ch sorts BEFORE CABLE Input!
+    let cable_16ch = AudioDeviceInfo {
+        id: "cable_16ch".into(),
+        name: "CABLE In 16ch (VB-Audio Virtual Cable)".into(),
+        is_default: false,
+        is_virtual_cable: true,
+    };
     let cable = AudioDeviceInfo {
         id: "cable".into(),
         name: "CABLE Input (VB-Audio Virtual Cable)".into(),
         is_default: true,
         is_virtual_cable: true,
     };
-    let airpods = AudioDeviceInfo {
-        id: "airpods".into(),
-        name: "Headphones (AirPods Pro Stereo)".into(),
+    // Real Windows AirPods Pro topology: Hands-Free HFP + stereo A2DP Headphones
+    let airpods_hfp = AudioDeviceInfo {
+        id: "airpods_hfp".into(),
+        name: "Headset (AirPods Pro #8 Hands-Free)".into(),
         is_default: false,
         is_virtual_cable: false,
     };
+    let airpods = AudioDeviceInfo {
+        id: "airpods".into(),
+        name: "Headphones (AirPods Pro #8)".into(),
+        is_default: false,
+        is_virtual_cable: false,
+    };
+    assert!(is_hands_free_name(&airpods_hfp.name));
+    assert!(!is_hands_free_name(&airpods.name));
 
     // Baseline: only Realtek + VB-Cable present
     let prev: HashSet<String> = ["realtek".to_string()].into_iter().collect();
     let devs_bt = DeviceList {
-        render: vec![realtek.clone(), cable.clone(), airpods.clone()],
+        render: vec![realtek.clone(), cable_16ch.clone(), airpods_hfp.clone(), cable.clone(), airpods.clone()],
         capture: vec![],
     };
+    // MUST pick CABLE Input, NOT CABLE In 16ch!
     assert_eq!(find_vbcable_render_device(&devs_bt).unwrap().id, "cable");
 
-    // AirPods Pro connects while CABLE Input remains Windows default -> MUST auto-route to AirPods Pro!
+    // AirPods Pro connects (both HFP & Stereo!) -> MUST auto-route to stereo Headphones, NEVER Hands-Free!
     let target = choose_auto_route_target(&prev, &devs_bt, Some("realtek")).unwrap();
     assert_eq!(target.id, "airpods");
 
     // Now AirPods Pro disconnects while currently selected -> MUST fall back cleanly to Realtek!
     let prev_with_bt: HashSet<String> = ["realtek".to_string(), "airpods".to_string()].into_iter().collect();
     let devs_unplugged = DeviceList {
-        render: vec![realtek.clone(), cable.clone()],
+        render: vec![realtek.clone(), cable_16ch.clone(), cable.clone()],
         capture: vec![],
     };
     let fb = choose_auto_route_target(&prev_with_bt, &devs_unplugged, Some("airpods")).unwrap();
