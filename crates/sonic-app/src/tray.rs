@@ -6,7 +6,7 @@ use tray_icon::{
     Icon as TrayIconImg, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
 
-use crate::win32::win32_show_hadup;
+use crate::win32::win32_wake_ui;
 use crate::ICON_PNG;
 
 fn load_tray_icon() -> Option<TrayIconImg> {
@@ -95,13 +95,8 @@ impl TrayState {
                 if let Ok(mut q) = actions_m.lock() {
                     q.push(a);
                 }
-                if matches!(a, TrayAction::Show) {
-                    win32_show_hadup();
-                    ctx_m.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx_m.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx_m.send_viewport_cmd(egui::ViewportCommand::Focus);
-                }
                 ctx_m.request_repaint();
+                win32_wake_ui();
             }
         }));
 
@@ -117,11 +112,8 @@ impl TrayState {
                 if let Ok(mut q) = actions_t.lock() {
                     q.push(TrayAction::Show);
                 }
-                win32_show_hadup();
-                ctx_t.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx_t.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                ctx_t.send_viewport_cmd(egui::ViewportCommand::Focus);
                 ctx_t.request_repaint();
+                win32_wake_ui();
             }
         }));
 

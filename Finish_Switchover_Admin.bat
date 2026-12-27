@@ -14,7 +14,8 @@ echo.
 net session >nul 2>&1
 if %errorlevel% neq 0 (
     echo Requesting Administrator privileges...
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    set "SELF_BAT=%~f0"
+    powershell -NoProfile -Command "Start-Process -FilePath $env:SELF_BAT -Verb RunAs"
     exit /b
 )
 
@@ -53,7 +54,7 @@ if exist "C:\Program Files\FxSound LLC" rmdir /s /q "C:\Program Files\FxSound LL
 if exist "%APPDATA%\FxSound" rmdir /s /q "%APPDATA%\FxSound" >nul 2>&1
 
 echo [4/5] Adding HadUp to Windows Startup (minimized)...
-powershell -NoProfile -Command "$r = '%ROOT%'; $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\HadUp.lnk')); $s.TargetPath = Join-Path $r 'target\release\HadUp.exe'; $s.Arguments = '--minimized'; $s.WorkingDirectory = Join-Path $r 'target\release'; $s.IconLocation = Join-Path $r 'assets\hadup.ico'; $s.Save()"
+powershell -NoProfile -Command "$r = $env:ROOT; $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\HadUp.lnk')); $s.TargetPath = Join-Path $r 'target\release\HadUp.exe'; $s.Arguments = '--minimized'; $s.WorkingDirectory = Join-Path $r 'target\release'; $s.IconLocation = Join-Path $r 'assets\hadup.ico'; $s.Save()"
 
 echo [5/5] Launching HadUp ^& verifying switchover...
 start "" "%ROOT%\target\release\HadUp.exe" --preset=normal --power=1 --mode=route --minimized

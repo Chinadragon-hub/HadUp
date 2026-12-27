@@ -476,17 +476,22 @@ impl DspChain {
         self.cached_filter_q = p.filter_q;
     }
 
-    /// Compute combined EQ + shelf magnitude response in dB at `freq` (for crisp UI graph).
-    pub fn total_eq_response_db(&self, freq: f32) -> f32 {
+    /// Compute EQ-only magnitude response in dB at `freq` (matches draggable band nodes exactly).
+    pub fn eq_only_response_db(&self, freq: f32) -> f32 {
         let mut db = 0.0;
         if self.target.eq_enabled {
             for b in &self.eq_bands {
                 db += b.magnitude_db(self.sample_rate, freq);
             }
         }
-        db += self.bass_shelf.magnitude_db(self.sample_rate, freq);
-        db += self.clarity_shelf.magnitude_db(self.sample_rate, freq);
         db
+    }
+
+    /// Compute combined EQ + shelf magnitude response in dB at `freq` (for crisp UI graph).
+    pub fn total_eq_response_db(&self, freq: f32) -> f32 {
+        self.eq_only_response_db(freq)
+            + self.bass_shelf.magnitude_db(self.sample_rate, freq)
+            + self.clarity_shelf.magnitude_db(self.sample_rate, freq)
     }
 
     /// Process an interleaved stereo `f32` buffer in-place.

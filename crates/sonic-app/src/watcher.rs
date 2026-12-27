@@ -1,16 +1,23 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use sonic_engine::{enumerate_devices, DeviceEventWatcher};
+use sonic_engine::{
+    choose_auto_route_target, enumerate_devices, find_vbcable_render_device, is_virtual_cable_name,
+    DeviceEventWatcher,
+};
 
 use crate::config::WATCHED_GAMES;
 
 #[derive(Clone, Debug)]
 pub enum WatchEvent {
     GameChanged(Option<&'static str>),
-    DefaultRenderChanged { id: String, name: String },
+    /// A new real physical/Bluetooth/USB device connected (or current device unplugged -> fallback).
+    RenderRouteSuggested { id: String, name: String },
+    /// Windows switched OS default playback away from VB-Cable Input (e.g., when Bluetooth connected).
+    CableDefaultLost { cable_id: String },
 }
 
 pub struct SystemWatcher {
@@ -33,7 +40,9 @@ impl SystemWatcher {
             .name("hadup-watcher".into())
             .spawn(move || {
                 let mut last_game: Option<&'static str> = None;
-                let mut last_default_render_id: Option<String> = None;
+                let mut known_real_ids: HashSet<String> = HashSet::new();
+                let mut initialized_devs = false;
+                let mut last_default_id: Option<String> = None;
                 let dev_dirty = Arc::new(AtomicBool::new(true));
                 let dev_dirty_cb = dev_dirty.clone();
                 let _dev_watcher = DeviceEventWatcher::register(move || {
@@ -56,25 +65,87 @@ impl SystemWatcher {
                         }
                     }
 
-                    // 2. Check active Windows default render device ONLY on IMMNotificationClient callback
-                    //    (or every 4s if event registration failed on an unusual environment).
+                    // 2. Check audio endpoints on IMMNotificationClient event (or 4s fallback if unavailable).
+                    //    Detects newly connected Bluetooth/USB headsets even when Windows leaves CABLE Input
+                    //    as default, AND detects when Windows hijacks default playback away from CABLE Input!
                     fallback_ticks = fallback_ticks.wrapping_add(1);
                     let check_devs = dev_dirty.swap(false, Ordering::AcqRel)
                         || (!has_event_watcher && (fallback_ticks % 2 == 0));
                     if check_devs {
                         if let Ok(devs) = enumerate_devices() {
-                            if let Some(def) = devs.render.iter().find(|d| d.is_default && !d.is_virtual_cable) {
-                                if last_default_render_id.as_deref() != Some(def.id.as_str()) {
-                                    last_default_render_id = Some(def.id.clone());
+                            let cur_real_ids: HashSet<String> = devs
+                                .render
+                                .iter()
+                                .filter(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name))
+                                .map(|d| d.id.clone())
+                                .collect();
+
+                            let cur_def = devs.render.iter().find(|d| d.is_default);
+                            let cur_def_id = cur_def.map(|d| d.id.clone());
+
+                            if initialized_devs {
+                                // Check for newly connected BT/USB device or unplugged fallback
+                                if let Some(target) =
+                                    choose_auto_route_target(&known_real_ids, &devs, None)
+                                {
                                     if let Ok(mut q) = ev_bg.lock() {
-                                        q.push(WatchEvent::DefaultRenderChanged {
-                                            id: def.id.clone(),
-                                            name: def.name.clone(),
+                                        q.push(WatchEvent::RenderRouteSuggested {
+                                            id: target.id,
+                                            name: target.name,
                                         });
                                         pushed = true;
                                     }
+                                } else {
+                                    // Also check if a real device disappeared (let UI compare against active render_id)
+                                    let removed: Vec<String> =
+                                        known_real_ids.difference(&cur_real_ids).cloned().collect();
+                                    if !removed.is_empty() {
+                                        if let Some(fb) = devs
+                                            .render
+                                            .iter()
+                                            .find(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name))
+                                        {
+                                            if let Ok(mut q) = ev_bg.lock() {
+                                                q.push(WatchEvent::RenderRouteSuggested {
+                                                    id: fb.id.clone(),
+                                                    name: fb.name.clone(),
+                                                });
+                                                pushed = true;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // If Windows switched OS default playback away from CABLE Input -> flag it!
+                                if let Some(cable) = find_vbcable_render_device(&devs) {
+                                    if cur_def_id.as_deref() != Some(cable.id.as_str())
+                                        && cur_def_id != last_default_id
+                                    {
+                                        if let Ok(mut q) = ev_bg.lock() {
+                                            q.push(WatchEvent::CableDefaultLost {
+                                                cable_id: cable.id.clone(),
+                                            });
+                                            pushed = true;
+                                        }
+                                    }
+                                }
+                            } else {
+                                initialized_devs = true;
+                                // Even on startup, ensure CABLE Input is flagged if OS default is elsewhere
+                                if let Some(cable) = find_vbcable_render_device(&devs) {
+                                    if cur_def_id.as_deref() != Some(cable.id.as_str()) {
+                                        if let Ok(mut q) = ev_bg.lock() {
+                                            q.push(WatchEvent::CableDefaultLost {
+                                                cable_id: cable.id.clone(),
+                                            });
+                                            pushed = true;
+                                        }
+                                    }
                                 }
                             }
+
+                            known_real_ids = cur_real_ids;
+                            last_default_id = cur_def_id;
                         }
                     }
 

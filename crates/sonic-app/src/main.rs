@@ -25,15 +25,13 @@ use ipc::pick_safe_ipc_output;
 use sonic_dsp::{builtin_presets, AtomicParams, DspChain, HadUpParams, Preset, NUM_EQ_BANDS};
 use sonic_engine::{
     enumerate_devices, is_safe_route_output, match_device_by_name, pick_safe_render_device,
-    query_safe_buffer_ms, AudioEngine, DeviceList, EngineConfig, EngineMode, SpectrumState,
+    query_safe_buffer_ms, set_default_render_device, AudioEngine, DeviceList, EngineConfig,
+    EngineMode, SpectrumState,
 };
 use tray::{TrayAction, TrayState};
 use watcher::{SystemWatcher, WatchEvent};
 use widgets::{interactive_eq_canvas, lerp_col, power_toggle, rotary_knob, vertical_meter};
-use win32::{
-    acquire_single_instance_mutex, open_preset_file_dialog, trim_working_set, win32_hide_hadup,
-    win32_wake_ui,
-};
+use win32::{acquire_single_instance_mutex, open_preset_file_dialog, win32_hide_hadup, win32_wake_ui};
 
 pub const ICON_PNG: &[u8] = include_bytes!("../../../assets/hadup_icon.png");
 
@@ -487,7 +485,6 @@ impl HadUpApp {
                 if ui.add(min_btn).on_hover_text("Minimize").clicked() {
                     self.window_vis_flag.store(false, std::sync::atomic::Ordering::Release);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                    trim_working_set();
                 }
                 ui.add_space(6.0);
                 if power_toggle(ui, &mut self.params.enabled) {
@@ -1008,7 +1005,7 @@ impl HadUpApp {
                     .corner_radius(CornerRadius::same(11))
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
-                        ui.set_width(256.0);
+                        ui.set_width(262.0);
                         ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new("STUDIO THEMES")
@@ -1062,125 +1059,116 @@ impl HadUpApp {
                         });
                         ui.add_space(6.0);
 
-                        egui::ScrollArea::vertical()
-                            .max_height(430.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                for (group_idx, group_title, is_live_group) in [
-                                    (0usize, "STATIC", false),
-                                    (1usize, "LIVE FX · 30 FPS", true),
-                                ] {
-                                    if group_idx > 0 {
-                                        ui.add_space(5.0);
-                                    }
-                                    ui.label(
-                                        RichText::new(group_title)
-                                            .size(9.0)
-                                            .strong()
-                                            .color(if is_live_group {
-                                                theme::accent_mint()
-                                            } else {
-                                                theme::text_low()
-                                            }),
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        for (group_idx, group_title, is_live_group) in [
+                            (0usize, "STATIC", false),
+                            (1usize, "LIVE FX · 30 FPS", true),
+                        ] {
+                            if group_idx > 0 {
+                                ui.add_space(6.0);
+                            }
+                            ui.label(
+                                RichText::new(group_title)
+                                    .size(8.8)
+                                    .strong()
+                                    .color(if is_live_group {
+                                        theme::accent_mint()
+                                    } else {
+                                        theme::text_low()
+                                    }),
+                            );
+                            ui.add_space(2.0);
+
+                            for t in theme::THEMES
+                                .iter()
+                                .filter(|t| theme::is_live(t) == is_live_group)
+                            {
+                                let is_active = self.cfg.theme.eq_ignore_ascii_case(t.id)
+                                    || (theme::index_for_id(&self.cfg.theme) == 0
+                                        && t.id == "obsidian");
+                                let (row_rect, row_resp) = ui.allocate_exact_size(
+                                    Vec2::new(260.0, 34.0),
+                                    egui::Sense::click(),
+                                );
+                                let fill = if is_active {
+                                    theme::with_alpha(t.accent, 34)
+                                } else if row_resp.hovered() {
+                                    theme::bg_elevated()
+                                } else {
+                                    Color32::TRANSPARENT
+                                };
+                                let stroke = if is_active {
+                                    Stroke::new(1.0_f32, theme::with_alpha(t.accent, 155))
+                                } else if row_resp.hovered() {
+                                    Stroke::new(1.0_f32, theme::border())
+                                } else {
+                                    Stroke::NONE
+                                };
+                                let p = ui.painter();
+                                p.rect_filled(row_rect, CornerRadius::same(8), fill);
+                                p.rect_stroke(
+                                    row_rect,
+                                    CornerRadius::same(8),
+                                    stroke,
+                                    egui::StrokeKind::Inside,
+                                );
+
+                                // 3-dot palette swatch preview
+                                let cy = row_rect.center().y;
+                                let x0 = row_rect.left() + 14.0;
+                                p.circle_filled(egui::Pos2::new(x0, cy), 6.5, t.bg_surface);
+                                p.circle_stroke(
+                                    egui::Pos2::new(x0, cy),
+                                    6.5,
+                                    Stroke::new(1.0_f32, t.border),
+                                );
+                                p.circle_filled(egui::Pos2::new(x0 + 13.0, cy), 5.8, t.accent);
+                                p.circle_filled(
+                                    egui::Pos2::new(x0 + 25.0, cy),
+                                    5.2,
+                                    t.accent_violet,
+                                );
+
+                                p.text(
+                                    egui::Pos2::new(x0 + 40.0, row_rect.top() + 5.0),
+                                    egui::Align2::LEFT_TOP,
+                                    t.name,
+                                    egui::FontId::proportional(11.6),
+                                    if is_active {
+                                        theme::text_hi()
+                                    } else {
+                                        theme::text_mid()
+                                    },
+                                );
+                                p.text(
+                                    egui::Pos2::new(x0 + 40.0, row_rect.top() + 19.0),
+                                    egui::Align2::LEFT_TOP,
+                                    t.subtitle,
+                                    egui::FontId::proportional(8.8),
+                                    theme::text_low(),
+                                );
+                                if is_active {
+                                    p.text(
+                                        egui::Pos2::new(row_rect.right() - 10.0, cy),
+                                        egui::Align2::RIGHT_CENTER,
+                                        "ACTIVE",
+                                        egui::FontId::proportional(8.8),
+                                        t.accent,
                                     );
-                                    ui.add_space(2.0);
-
-                                    for t in theme::THEMES
-                                        .iter()
-                                        .filter(|t| theme::is_live(t) == is_live_group)
-                                    {
-                                        let is_active = self.cfg.theme.eq_ignore_ascii_case(t.id)
-                                            || (theme::index_for_id(&self.cfg.theme) == 0
-                                                && t.id == "obsidian");
-                                        let (row_rect, row_resp) = ui.allocate_exact_size(
-                                            Vec2::new(244.0, 34.0),
-                                            egui::Sense::click(),
-                                        );
-                                        let fill = if is_active {
-                                            theme::with_alpha(t.accent, 34)
-                                        } else if row_resp.hovered() {
-                                            theme::bg_elevated()
-                                        } else {
-                                            Color32::TRANSPARENT
-                                        };
-                                        let stroke = if is_active {
-                                            Stroke::new(1.0_f32, theme::with_alpha(t.accent, 155))
-                                        } else if row_resp.hovered() {
-                                            Stroke::new(1.0_f32, theme::border())
-                                        } else {
-                                            Stroke::NONE
-                                        };
-                                        let p = ui.painter();
-                                        p.rect_filled(row_rect, CornerRadius::same(8), fill);
-                                        p.rect_stroke(
-                                            row_rect,
-                                            CornerRadius::same(8),
-                                            stroke,
-                                            egui::StrokeKind::Inside,
-                                        );
-
-                                        // 3-dot palette swatch preview
-                                        let cy = row_rect.center().y;
-                                        let x0 = row_rect.left() + 14.0;
-                                        p.circle_filled(egui::Pos2::new(x0, cy), 6.5, t.bg_surface);
-                                        p.circle_stroke(
-                                            egui::Pos2::new(x0, cy),
-                                            6.5,
-                                            Stroke::new(1.0_f32, t.border),
-                                        );
-                                        p.circle_filled(
-                                            egui::Pos2::new(x0 + 13.0, cy),
-                                            5.8,
-                                            t.accent,
-                                        );
-                                        p.circle_filled(
-                                            egui::Pos2::new(x0 + 25.0, cy),
-                                            5.2,
-                                            t.accent_violet,
-                                        );
-
-                                        p.text(
-                                            egui::Pos2::new(x0 + 40.0, row_rect.top() + 5.0),
-                                            egui::Align2::LEFT_TOP,
-                                            t.name,
-                                            egui::FontId::proportional(11.8),
-                                            if is_active {
-                                                theme::text_hi()
-                                            } else {
-                                                theme::text_mid()
-                                            },
-                                        );
-                                        p.text(
-                                            egui::Pos2::new(x0 + 40.0, row_rect.top() + 19.0),
-                                            egui::Align2::LEFT_TOP,
-                                            t.subtitle,
-                                            egui::FontId::proportional(9.0),
-                                            theme::text_low(),
-                                        );
-                                        if is_active {
-                                            p.text(
-                                                egui::Pos2::new(row_rect.right() - 10.0, cy),
-                                                egui::Align2::RIGHT_CENTER,
-                                                "ACTIVE",
-                                                egui::FontId::proportional(8.8),
-                                                t.accent,
-                                            );
-                                        } else if is_live_group {
-                                            p.text(
-                                                egui::Pos2::new(row_rect.right() - 10.0, cy),
-                                                egui::Align2::RIGHT_CENTER,
-                                                "LIVE",
-                                                egui::FontId::proportional(8.5),
-                                                theme::with_alpha(t.accent_mint, 190),
-                                            );
-                                        }
-                                        if row_resp.clicked() {
-                                            picked = Some(t.id);
-                                        }
-                                        ui.add_space(2.0);
-                                    }
+                                } else if is_live_group {
+                                    p.text(
+                                        egui::Pos2::new(row_rect.right() - 10.0, cy),
+                                        egui::Align2::RIGHT_CENTER,
+                                        "LIVE",
+                                        egui::FontId::proportional(8.5),
+                                        theme::with_alpha(t.accent_mint, 190),
+                                    );
                                 }
-                            });
+                                if row_resp.clicked() {
+                                    picked = Some(t.id);
+                                }
+                            }
+                        }
                     });
             });
 
@@ -1325,6 +1313,16 @@ impl HadUpApp {
             }
 
             ui.add_space(6.0);
+            let is_route = self.cfg.engine_mode() == EngineMode::EnhanceRoute;
+            let combo_space = (ui.available_width() - 184.0).max(160.0);
+            let (out_w, in_w) = if is_route {
+                let w = ((combo_space - 6.0) * 0.5).clamp(124.0, 224.0);
+                (w, w)
+            } else {
+                (combo_space.clamp(160.0, 320.0), 0.0)
+            };
+            let out_chars = ((out_w - 30.0) / 6.3).round().max(14.0) as usize;
+            let in_chars = ((in_w - 30.0) / 6.3).round().max(12.0) as usize;
             // Output device dropdown
             let selected_out = self
                 .devices
@@ -1334,11 +1332,11 @@ impl HadUpApp {
                 .map(|d| d.name.as_str())
                 .unwrap_or("Default Output");
             egui::ComboBox::from_id_salt("out_dev")
-                .width(154.0)
-                .selected_text(truncate(selected_out, 18))
+                .width(out_w)
+                .selected_text(truncate(selected_out, out_chars))
                 .show_ui(ui, |ui| {
                     for d in &self.devices.render {
-                        if self.cfg.engine_mode() == EngineMode::EnhanceRoute && d.is_virtual_cable {
+                        if is_route && d.is_virtual_cable {
                             continue; // Never allow routing back into VB-Cable Input (feedback loop)
                         }
                         let sel = self.cfg.render_device_id.as_deref() == Some(d.id.as_str());
@@ -1349,7 +1347,7 @@ impl HadUpApp {
                     }
                 });
 
-            if self.cfg.engine_mode() == EngineMode::EnhanceRoute {
+            if is_route {
                 let selected_in = self
                     .devices
                     .capture
@@ -1358,8 +1356,8 @@ impl HadUpApp {
                     .map(|d| d.name.as_str())
                     .unwrap_or("Default Input");
                 egui::ComboBox::from_id_salt("in_dev")
-                    .width(134.0)
-                    .selected_text(truncate(selected_in, 15))
+                    .width(in_w)
+                    .selected_text(truncate(selected_in, in_chars))
                     .show_ui(ui, |ui| {
                         for d in &self.devices.capture {
                             let sel = self.cfg.capture_device_id.as_deref() == Some(d.id.as_str());
@@ -1443,7 +1441,10 @@ impl HadUpApp {
                         ui.label(RichText::new("Balance").size(10.5).color(theme::text_mid()));
                         param_changed |= ui.add(egui::Slider::new(&mut self.params.balance, -1.0..=1.0).fixed_decimals(2)).changed();
                         ui.add_space(10.0);
-                        ui.checkbox(&mut self.cfg.auto_switch_devices, RichText::new("Auto-Dev").size(10.0).color(theme::text_mid()));
+                        ui.checkbox(&mut self.cfg.auto_switch_devices, RichText::new("Auto-BT").size(10.0).color(theme::text_mid()))
+                            .on_hover_text("Automatically route newly connected Bluetooth/USB headsets through HadUp");
+                        ui.checkbox(&mut self.cfg.auto_route_cable, RichText::new("Lock Cable").size(10.0).color(theme::text_mid()))
+                            .on_hover_text("Keep CABLE Input as Windows default playback so Bluetooth never bypasses HadUp");
                         ui.checkbox(&mut self.cfg.auto_switch_games, RichText::new("Auto-Game").size(10.0).color(theme::text_mid()));
                     });
                 });
@@ -1529,11 +1530,11 @@ impl eframe::App for HadUpApp {
                     }
                 }
                 HotkeyAction::OutputUp => {
-                    self.params.master_gain_db = (self.params.master_gain_db + 1.0).clamp(-18.0, 12.0);
+                    self.params.master_gain_db = (self.params.master_gain_db + 1.0).clamp(-12.0, 12.0);
                     self.push_params(false);
                 }
                 HotkeyAction::OutputDown => {
-                    self.params.master_gain_db = (self.params.master_gain_db - 1.0).clamp(-18.0, 12.0);
+                    self.params.master_gain_db = (self.params.master_gain_db - 1.0).clamp(-12.0, 12.0);
                     self.push_params(false);
                 }
             }
@@ -1575,22 +1576,35 @@ impl eframe::App for HadUpApp {
                         self.write_state_now();
                     }
                 }
-                WatchEvent::DefaultRenderChanged { id, name } => {
-                    if self.cfg.auto_switch_devices && self.active_game.is_none() {
+                WatchEvent::RenderRouteSuggested { id, name } => {
+                    if self.cfg.auto_switch_devices {
                         self.devices = enumerate_devices().unwrap_or_default();
                         if is_safe_route_output(Some(&id), &self.devices) {
                             let need_restart = self.cfg.render_device_id.as_deref() != Some(id.as_str());
                             if need_restart {
                                 self.cfg.render_device_id = Some(id);
                                 self.restart_engine();
+                                self.flash_preset_msg(format!("Routed → {}", truncate(&name, 22)));
                             }
-                            if let Some(target_id) = match_device_profile(&name, &self.cfg.device_profiles) {
-                                if let Some(p) = self.presets.iter().find(|p| p.id == target_id).cloned() {
-                                    self.select_preset(&p);
+                            if self.active_game.is_none() {
+                                if let Some(target_id) = match_device_profile(&name, &self.cfg.device_profiles) {
+                                    if let Some(p) = self.presets.iter().find(|p| p.id == target_id).cloned() {
+                                        self.select_preset(&p);
+                                    }
                                 }
                             }
                             self.cfg.save();
                             self.write_state_now();
+                        }
+                    }
+                }
+                WatchEvent::CableDefaultLost { cable_id } => {
+                    // When Bluetooth/USB connects, Windows often hijacks Default Playback away from
+                    // CABLE Input — bypassing HadUp completely! Re-lock CABLE Input as OS default
+                    // so ALL system audio continues flowing: App -> CABLE Input -> HadUp DSP -> BT/Speakers.
+                    if self.cfg.engine_mode() == EngineMode::EnhanceRoute && self.cfg.auto_route_cable {
+                        if set_default_render_device(&cable_id).is_ok() {
+                            self.devices = enumerate_devices().unwrap_or_default();
                         }
                     }
                 }
@@ -1660,7 +1674,7 @@ impl eframe::App for HadUpApp {
             .show(ctx, |ui| {
                 if live_fx_active {
                     let full_rect = ui.max_rect().expand2(Vec2::new(17.0, 13.0));
-                    live_fx::paint_live_backdrop(ui.painter(), full_rect, live_time, live_energy);
+                    live_fx::paint_live_backdrop(ctx, ui.painter(), full_rect, live_time, live_energy);
                 }
                 ui.spacing_mut().item_spacing.y = 11.0;
                 self.render_top_bar(ui, ctx);
@@ -1975,6 +1989,14 @@ mod tests {
         let mut live_count = 0usize;
         for t in theme::THEMES.iter() {
             assert!(ids.insert(t.id), "duplicate theme id: {}", t.id);
+            for c in [t.grid_major, t.grid_minor] {
+                assert!(
+                    c.r() <= c.a() && c.g() <= c.a() && c.b() <= c.a(),
+                    "invalid premultiplied RGBA on theme {}: {:?}",
+                    t.id,
+                    c
+                );
+            }
             if theme::is_live(t) {
                 live_count += 1;
             } else {

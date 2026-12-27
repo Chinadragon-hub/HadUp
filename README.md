@@ -23,7 +23,7 @@
 
 ## Highlights
 
-- **Ultra-Low Resource Footprint** — ~`1.25%` of 1 core when minimized to tray (down from `96.25%` baseline), `0.16%–0.51%` DSP CPU, zero-allocation real-time audio path, and `K32EmptyWorkingSet` trimming on hide/minimize.
+- **Ultra-Low Resource Footprint** — ~`0.94%–1.25%` of 1 core when minimized to tray (down from `96.25%` baseline), `0.14%–0.51%` DSP CPU, zero-allocation real-time audio path, and zero forced working-set trimming on active audio threads.
 - **Studio-Grade `f32` DSP Pipeline (`sonic-dsp`)** — zero runtime dependencies, portable straight to a future Windows APO:
   - 10-band interactive parametric EQ (`Peak`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`) with drag-to-gain, scroll-to-Q, double-click reset, and right-click filter types.
   - Pre/post **4096-point FFT spectrum analyzer** (~11.7 Hz/bin @ 48 kHz).
@@ -33,7 +33,7 @@
   - Event-driven shared-mode routing with **MMCSS `"Pro Audio"`** thread priority.
   - `IAudioClient3::GetSharedModeEnginePeriod` hardware period discovery with automatic `IAudioClient::GetDevicePeriod` fallback.
   - Zero-alloc **Kaiser polyphase sinc `StereoResampler`** (48-tap downsample / 32-tap drift & upsample) + PI `RateAdjuster` clock-drift compensation + click-free 16-frame underrun fade-out.
-  - `IMMNotificationClient` instant device-change watcher & built-in **anti-feedback guard** (prevents routing output back into VB-Cable Input).
+  - `IMMNotificationClient` instant device-change watcher + **`IPolicyConfig` Bluetooth/USB auto-routing** (keeps `CABLE Input` locked as Windows default playback so newly connected AirPods Pro / JBL Go route *through* HadUp automatically instead of bypassing it, and falls back to speakers on disconnect) + built-in **anti-feedback guard**.
 - **9 Curated Themes (5 Static + 4 Live FX)** — instant lock-free `AtomicU8` switching, grouped scrollable `STUDIO THEMES` popover, persistent `FX ON/OFF` toggle, and strict **0 FPS repaint freeze when hidden/minimized**.
 - **Desktop Integration (`hadup`)** — frameless `egui`/`eframe` studio UI, system tray host, single-instance Win32 mutex (`Local\HadUp_SingleInstance_v1`), global hotkeys, per-device/per-game auto-switching, `.fac` / AutoEq `.txt` / JSON preset manager, and CLI IPC.
 
@@ -69,7 +69,7 @@ flowchart LR
 | Metric | Baseline | HadUp v1.0 |
 | --- | --- | --- |
 | Idle CPU (`--minimized`) | `96.25%` of 1 core (`4,812.5 ms / 5s`) | **`0.94% – 1.25%`** of 1 core (`46.9 ms / 5s` settled) |
-| Idle RAM (`--minimized` WS) | `~91.7 MB` (AMD GL working set) | **`~27.0 MB`** (`K32EmptyWorkingSet`, −70%) |
+| Idle RAM (`--minimized` WS) | `~91.7 MB` (AMD GL working set) | `~91 MB` *(no `EmptyWorkingSet` paging jitter on live audio threads)* |
 | DSP CPU load | `~0.5%` | **`0.14% – 0.51%`** |
 | Underruns / Drift skips / Recoveries | Frequent | **`0 / 0 / 0`** |
 | Resampler 48-tap downsample | — | **`-83.68 dB`** alias @ 22.5 kHz, **`-95.08 dB`** THD+N @ 1 kHz |
@@ -158,9 +158,11 @@ Runtime telemetry is exported continuously to `%APPDATA%\HadUp\state.json`, and 
 
 | Shortcut | Action |
 | --- | --- |
-| Toggle Bypass | Switch DSP `ACTIVE` / `BYPASS` |
-| Preset Slots | Quick-switch `Normal`, `Gaming`, `Music` |
-| Output Gain ± | Step master output gain by `±1.0 dB` |
+| `Ctrl + Alt + H` | Toggle DSP `ACTIVE` / `BYPASS` |
+| `Ctrl + Alt + 1` | Switch to `Normal` preset |
+| `Ctrl + Alt + 2` | Switch to `Gaming` preset |
+| `Ctrl + Alt + 3` | Switch to `Music` preset |
+| `Ctrl + Alt + Up` / `Down` | Step master output gain `±1.0 dB` (`-12.0` to `+12.0 dB`) |
 
 *(Registered globally via Win32 so shortcuts remain responsive inside fullscreen games.)*
 

@@ -84,6 +84,17 @@ impl IpcBridge {
                             if let Some(pwr) = cmd.power {
                                 bg_params.enabled = pwr;
                             }
+                            if let Some(ref mode_s) = cmd.mode {
+                                bg_cfg.mode = match mode_s.to_lowercase().as_str() {
+                                    "route" => "route".into(),
+                                    "audition" => "audition".into(),
+                                    _ => "loopback".into(),
+                                };
+                            }
+                            if let Some(ref th) = cmd.theme {
+                                let idx = crate::theme::index_for_id(th);
+                                bg_cfg.theme = crate::theme::THEMES[idx].id.to_string();
+                            }
                             if let Some(ref out_match) = cmd.output {
                                 let live_devs = enumerate_devices().unwrap_or_default();
                                 if let Some(safe_id) = pick_safe_ipc_output(out_match, &live_devs) {

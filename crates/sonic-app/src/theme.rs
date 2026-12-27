@@ -59,7 +59,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(35, 43, 61),
         text_hi: Color32::from_rgb(239, 244, 251),
         text_mid: Color32::from_rgb(148, 163, 189),
-        text_low: Color32::from_rgb(92, 106, 130),
+        text_low: Color32::from_rgb(122, 136, 162),
         accent: Color32::from_rgb(0, 229, 255),
         accent_mint: Color32::from_rgb(45, 242, 204),
         accent_violet: Color32::from_rgb(139, 108, 255),
@@ -69,8 +69,8 @@ pub const THEMES: [ThemePalette; 9] = [
         knob_face_hi: Color32::from_rgb(30, 37, 54),
         knob_face_lo: Color32::from_rgb(20, 25, 37),
         knob_ring: Color32::from_rgb(48, 58, 82),
-        grid_major: Color32::from_rgba_premultiplied(41, 48, 61, 95),
-        grid_minor: Color32::from_rgba_premultiplied(13, 16, 22, 60),
+        grid_major: Color32::from_rgba_premultiplied(30, 35, 45, 92),
+        grid_minor: Color32::from_rgba_premultiplied(9, 11, 15, 52),
         hud_bg: Color32::from_rgb(12, 16, 26),
         popup_bg: Color32::from_rgb(15, 19, 29),
     },
@@ -89,7 +89,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(69, 71, 90),
         text_hi: Color32::from_rgb(205, 214, 244),   // Text #CDD6F4
         text_mid: Color32::from_rgb(166, 173, 200),  // Subtext0 #A6ADC8
-        text_low: Color32::from_rgb(108, 112, 134),  // Overlay0 #6C7086
+        text_low: Color32::from_rgb(127, 132, 156),  // Overlay1 #7F849C (AA-safe on Mantle)
         accent: Color32::from_rgb(137, 220, 235),    // Sky #89DCEB
         accent_mint: Color32::from_rgb(148, 226, 213), // Teal #94E2D5
         accent_violet: Color32::from_rgb(203, 166, 247), // Mauve #CBA6F7
@@ -119,7 +119,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(62, 52, 44),
         text_hi: Color32::from_rgb(246, 239, 230),
         text_mid: Color32::from_rgb(184, 169, 154),
-        text_low: Color32::from_rgb(122, 108, 96),
+        text_low: Color32::from_rgb(142, 128, 116),
         accent: Color32::from_rgb(245, 158, 11),     // Amber #F59E0B
         accent_mint: Color32::from_rgb(52, 211, 153), // Emerald #34D399
         accent_violet: Color32::from_rgb(251, 146, 60), // Copper #FB923C
@@ -149,7 +149,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(48, 57, 88),
         text_hi: Color32::from_rgb(214, 224, 255),
         text_mid: Color32::from_rgb(154, 165, 206),
-        text_low: Color32::from_rgb(92, 104, 148),
+        text_low: Color32::from_rgb(122, 134, 180),
         accent: Color32::from_rgb(122, 162, 247),    // Electric blue #7AA2F7
         accent_mint: Color32::from_rgb(115, 218, 202), // Aqua #73DACA
         accent_violet: Color32::from_rgb(187, 154, 247), // Iris #BB9AF7
@@ -179,8 +179,8 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(201, 212, 228),
         text_hi: Color32::from_rgb(18, 24, 38),
         text_mid: Color32::from_rgb(68, 82, 108),
-        text_low: Color32::from_rgb(120, 134, 158),
-        accent: Color32::from_rgb(0, 102, 255),      // Sapphire #0066FF
+        text_low: Color32::from_rgb(90, 104, 128),
+        accent: Color32::from_rgb(0, 88, 224),       // Deep Sapphire #0058E0 (WCAG AA >= 4.5 on light)
         accent_mint: Color32::from_rgb(13, 148, 136), // Deep teal #0D9488
         accent_violet: Color32::from_rgb(124, 58, 237), // Violet #7C3AED
         accent_warn: Color32::from_rgb(225, 29, 72), // Crimson #E11D48
@@ -219,8 +219,8 @@ pub const THEMES: [ThemePalette; 9] = [
         knob_face_hi: Color32::from_rgb(28, 52, 42),
         knob_face_lo: Color32::from_rgb(16, 32, 26),
         knob_ring: Color32::from_rgb(56, 86, 70),
-        grid_major: Color32::from_rgba_premultiplied(72, 108, 86, 105),
-        grid_minor: Color32::from_rgba_premultiplied(28, 48, 38, 70),
+        grid_major: Color32::from_rgba_premultiplied(28, 42, 33, 98),
+        grid_minor: Color32::from_rgba_premultiplied(9, 15, 12, 58),
         hud_bg: Color32::from_rgb(12, 26, 20),
         popup_bg: Color32::from_rgb(13, 28, 22),
     },
@@ -239,7 +239,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(58, 34, 88),
         text_hi: Color32::from_rgb(245, 248, 255),
         text_mid: Color32::from_rgb(170, 168, 214),
-        text_low: Color32::from_rgb(108, 98, 148),
+        text_low: Color32::from_rgb(140, 130, 184),
         accent: Color32::from_rgb(0, 240, 255),       // Electric cyan #00F0FF
         accent_mint: Color32::from_rgb(252, 238, 9),  // Cyber yellow #FCEE09
         accent_violet: Color32::from_rgb(255, 42, 164), // Neon magenta #FF2AA4
@@ -249,8 +249,8 @@ pub const THEMES: [ThemePalette; 9] = [
         knob_face_hi: Color32::from_rgb(38, 26, 64),
         knob_face_lo: Color32::from_rgb(20, 14, 36),
         knob_ring: Color32::from_rgb(84, 48, 122),
-        grid_major: Color32::from_rgba_premultiplied(120, 48, 148, 95),
-        grid_minor: Color32::from_rgba_premultiplied(36, 20, 56, 75),
+        grid_major: Color32::from_rgba_premultiplied(43, 17, 53, 92),
+        grid_minor: Color32::from_rgba_premultiplied(14, 7, 21, 56),
         hud_bg: Color32::from_rgb(13, 10, 26),
         popup_bg: Color32::from_rgb(15, 11, 28),
     },
@@ -269,7 +269,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(34, 56, 76),
         text_hi: Color32::from_rgb(232, 248, 250),
         text_mid: Color32::from_rgb(148, 182, 196),
-        text_low: Color32::from_rgb(88, 118, 136),
+        text_low: Color32::from_rgb(112, 144, 162),
         accent: Color32::from_rgb(45, 252, 196),      // Aurora mint #2DFCC4
         accent_mint: Color32::from_rgb(56, 189, 248), // Glacier cyan #38BDF8
         accent_violet: Color32::from_rgb(168, 85, 247), // Borealis violet #A855F7
@@ -279,8 +279,8 @@ pub const THEMES: [ThemePalette; 9] = [
         knob_face_hi: Color32::from_rgb(26, 44, 62),
         knob_face_lo: Color32::from_rgb(14, 26, 38),
         knob_ring: Color32::from_rgb(48, 76, 98),
-        grid_major: Color32::from_rgba_premultiplied(52, 96, 108, 95),
-        grid_minor: Color32::from_rgba_premultiplied(18, 36, 48, 68),
+        grid_major: Color32::from_rgba_premultiplied(19, 35, 40, 94),
+        grid_minor: Color32::from_rgba_premultiplied(7, 13, 16, 56),
         hud_bg: Color32::from_rgb(10, 20, 30),
         popup_bg: Color32::from_rgb(12, 22, 33),
     },
@@ -299,7 +299,7 @@ pub const THEMES: [ThemePalette; 9] = [
         border: Color32::from_rgb(68, 38, 86),
         text_hi: Color32::from_rgb(255, 242, 246),
         text_mid: Color32::from_rgb(198, 168, 206),
-        text_low: Color32::from_rgb(126, 98, 142),
+        text_low: Color32::from_rgb(154, 124, 170),
         accent: Color32::from_rgb(255, 118, 128),     // Sunset coral #FF7680
         accent_mint: Color32::from_rgb(255, 200, 87), // Golden dusk #FFC857
         accent_violet: Color32::from_rgb(192, 132, 252), // Lavender #C084FC
@@ -309,8 +309,8 @@ pub const THEMES: [ThemePalette; 9] = [
         knob_face_hi: Color32::from_rgb(48, 28, 68),
         knob_face_lo: Color32::from_rgb(26, 14, 38),
         knob_ring: Color32::from_rgb(92, 52, 110),
-        grid_major: Color32::from_rgba_premultiplied(120, 62, 112, 95),
-        grid_minor: Color32::from_rgba_premultiplied(44, 22, 56, 72),
+        grid_major: Color32::from_rgba_premultiplied(43, 22, 40, 92),
+        grid_minor: Color32::from_rgba_premultiplied(15, 8, 19, 56),
         hud_bg: Color32::from_rgb(20, 12, 32),
         popup_bg: Color32::from_rgb(22, 13, 35),
     },

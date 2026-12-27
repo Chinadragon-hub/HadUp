@@ -222,6 +222,8 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub auto_switch_devices: bool,
     #[serde(default = "default_true")]
+    pub auto_route_cable: bool,
+    #[serde(default = "default_true")]
     pub auto_switch_games: bool,
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -255,6 +257,7 @@ impl Default for AppConfig {
             master_gain_db: 0.0,
             device_profiles: default_device_profiles(),
             auto_switch_devices: true,
+            auto_route_cable: true,
             auto_switch_games: true,
             theme: default_theme(),
             live_fx: true,

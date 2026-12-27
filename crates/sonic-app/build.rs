@@ -18,14 +18,29 @@ fn main() {
     std::fs::write(&rc_path, format!("1 ICON \"{ico_str}\"\n")).expect("write rc");
 
     // Compile Windows icon resource with w64devkit windres (GNU toolchain)
-    if let Ok(status) = Command::new("windres")
-        .arg(&rc_path)
-        .arg("-o")
-        .arg(&obj_path)
-        .status()
-    {
-        if status.success() {
-            println!("cargo:rustc-link-arg={}", obj_path.display());
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        if let Ok(status) = Command::new("windres")
+            .arg(&rc_path)
+            .arg("-o")
+            .arg(&obj_path)
+            .status()
+        {
+            if status.success() {
+                println!("cargo:rustc-link-arg={}", obj_path.display());
+            }
+        }
+    } else if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        // MSVC fallback: use rc.exe if present in PATH
+        let res_path = Path::new(&out_dir).join("hadup_res.res");
+        if let Ok(status) = Command::new("rc")
+            .args(["/nologo", "/fo"])
+            .arg(&res_path)
+            .arg(&rc_path)
+            .status()
+        {
+            if status.success() {
+                println!("cargo:rustc-link-arg={}", res_path.display());
+            }
         }
     }
 }

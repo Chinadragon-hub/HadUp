@@ -305,3 +305,52 @@ fn query_shared_engine_period_returns_sane_constraints_if_supported() {
         assert!((1..=40).contains(&p.min_ms()));
     }
 }
+
+#[test]
+fn auto_route_prefers_new_bluetooth_and_falls_back_on_disconnect() {
+    use std::collections::HashSet;
+    use sonic_engine::{choose_auto_route_target, find_vbcable_render_device, AudioDeviceInfo, DeviceList};
+
+    let realtek = AudioDeviceInfo {
+        id: "realtek".into(),
+        name: "Speakers (Realtek(R) Audio)".into(),
+        is_default: false,
+        is_virtual_cable: false,
+    };
+    let cable = AudioDeviceInfo {
+        id: "cable".into(),
+        name: "CABLE Input (VB-Audio Virtual Cable)".into(),
+        is_default: true,
+        is_virtual_cable: true,
+    };
+    let airpods = AudioDeviceInfo {
+        id: "airpods".into(),
+        name: "Headphones (AirPods Pro Stereo)".into(),
+        is_default: false,
+        is_virtual_cable: false,
+    };
+
+    // Baseline: only Realtek + VB-Cable present
+    let prev: HashSet<String> = ["realtek".to_string()].into_iter().collect();
+    let devs_bt = DeviceList {
+        render: vec![realtek.clone(), cable.clone(), airpods.clone()],
+        capture: vec![],
+    };
+    assert_eq!(find_vbcable_render_device(&devs_bt).unwrap().id, "cable");
+
+    // AirPods Pro connects while CABLE Input remains Windows default -> MUST auto-route to AirPods Pro!
+    let target = choose_auto_route_target(&prev, &devs_bt, Some("realtek")).unwrap();
+    assert_eq!(target.id, "airpods");
+
+    // Now AirPods Pro disconnects while currently selected -> MUST fall back cleanly to Realtek!
+    let prev_with_bt: HashSet<String> = ["realtek".to_string(), "airpods".to_string()].into_iter().collect();
+    let devs_unplugged = DeviceList {
+        render: vec![realtek.clone(), cable.clone()],
+        capture: vec![],
+    };
+    let fb = choose_auto_route_target(&prev_with_bt, &devs_unplugged, Some("airpods")).unwrap();
+    assert_eq!(fb.id, "realtek");
+
+    // Stable state -> returns None
+    assert!(choose_auto_route_target(&prev_with_bt, &devs_bt, Some("airpods")).is_none());
+}

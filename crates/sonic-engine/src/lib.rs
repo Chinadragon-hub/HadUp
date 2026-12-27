@@ -3,8 +3,10 @@ pub mod pipeline;
 pub mod spectrum;
 
 pub use devices::{
-    enumerate_devices, is_safe_route_output, is_virtual_cable_name, match_device_by_name,
-    pick_safe_render_device, AudioDeviceInfo, DeviceEventWatcher, DeviceList,
+    choose_auto_route_target, enumerate_devices, find_vbcable_render_device,
+    is_bluetooth_or_headset_name, is_safe_route_output, is_virtual_cable_name,
+    match_device_by_name, pick_safe_render_device, set_default_render_device, AudioDeviceInfo,
+    DeviceEventWatcher, DeviceList,
 };
 pub use pipeline::{
     compute_drift_skip, compute_drift_skip_ms, query_safe_buffer_ms, query_shared_engine_period,
@@ -20,6 +22,11 @@ mod tests {
     #[test]
     fn device_enum_and_vbcable_safety() {
         let list = enumerate_devices().expect("enumerate_devices failed");
+        if list.render.is_empty() && list.capture.is_empty() {
+            // Headless CI runners (e.g. GitHub Actions windows-latest) have no audio endpoints.
+            println!("Skipping device assertion: no audio endpoints present in this environment.");
+            return;
+        }
         assert!(!list.render.is_empty(), "expected at least one render device");
         assert!(!list.capture.is_empty(), "expected at least one capture device");
         let real_render: Vec<_> = list.render.iter().filter(|d| !d.is_virtual_cable).collect();

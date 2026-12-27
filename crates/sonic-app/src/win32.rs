@@ -18,18 +18,6 @@ pub fn win32_show_hadup() {
 }
 
 #[cfg(windows)]
-pub fn trim_working_set() {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> isize;
-        fn K32EmptyWorkingSet(process: isize) -> i32;
-    }
-    unsafe {
-        let _ = K32EmptyWorkingSet(GetCurrentProcess());
-    }
-}
-
-#[cfg(windows)]
 pub fn win32_hide_hadup() {
     #[link(name = "user32")]
     extern "system" {
@@ -43,7 +31,8 @@ pub fn win32_hide_hadup() {
             ShowWindow(hwnd, 0); // SW_HIDE
         }
     }
-    trim_working_set();
+    // Note: Intentionally do NOT call K32EmptyWorkingSet on the live audio process;
+    // evicting active WASAPI capture/render pages causes hard page-fault dropouts.
 }
 
 #[cfg(windows)]
@@ -147,9 +136,6 @@ pub fn open_preset_file_dialog() -> Option<std::path::PathBuf> {
 
 #[cfg(not(windows))]
 pub fn win32_show_hadup() {}
-
-#[cfg(not(windows))]
-pub fn trim_working_set() {}
 
 #[cfg(not(windows))]
 pub fn win32_hide_hadup() {}

@@ -59,6 +59,145 @@ pub fn pick_safe_render_device(devs: &DeviceList, preferred_id: Option<&str>) ->
         .map(|d| d.id.clone())
 }
 
+/// Finds the VB-Audio Virtual Cable render endpoint (`CABLE Input`) used to capture system audio.
+pub fn find_vbcable_render_device(devs: &DeviceList) -> Option<&AudioDeviceInfo> {
+    devs.render.iter().find(|d| {
+        let low = d.name.to_lowercase();
+        low.contains("cable input") || (low.contains("vb-audio") && low.contains("cable"))
+    })
+}
+
+/// Heuristic identifying Bluetooth / wireless / headphone endpoints that should be auto-routed
+/// immediately upon connection.
+pub fn is_bluetooth_or_headset_name(name: &str) -> bool {
+    let low = name.to_lowercase();
+    [
+        "airpods",
+        "bluetooth",
+        "headphones",
+        "headset",
+        "earbuds",
+        "buds",
+        "jbl",
+        "sony",
+        "bose",
+        "beats",
+        "sennheiser",
+        "jabra",
+        "hands-free",
+        "stereo)",
+    ]
+    .iter()
+    .any(|k| low.contains(k))
+}
+
+/// Pure, unit-testable hot-plug routing selector for `EnhanceRoute` mode.
+/// - If one or more new real (non-virtual-cable) render devices appeared, returns the best new one
+///   (preferring Bluetooth/headset devices, e.g., AirPods Pro or JBL Go connecting).
+/// - If the currently routed device disappeared, returns a safe fallback real device.
+/// - Returns `None` when no routing change is needed.
+pub fn choose_auto_route_target(
+    prev_real_ids: &std::collections::HashSet<String>,
+    devs: &DeviceList,
+    current_render_id: Option<&str>,
+) -> Option<AudioDeviceInfo> {
+    let new_real: Vec<&AudioDeviceInfo> = devs
+        .render
+        .iter()
+        .filter(|d| !d.is_virtual_cable && !is_virtual_cable_name(&d.name) && !prev_real_ids.contains(&d.id))
+        .collect();
+
+    if !new_real.is_empty() {
+        // Prefer Bluetooth/headset devices when multiple endpoints appear together.
+        if let Some(bt) = new_real.iter().find(|d| is_bluetooth_or_headset_name(&d.name)) {
+            return Some((*bt).clone());
+        }
+        return Some(new_real[0].clone());
+    }
+
+    // Current device unplugged/disabled -> fall back cleanly to another real physical output.
+    if let Some(cur) = current_render_id.filter(|s| !s.is_empty()) {
+        if !is_safe_route_output(Some(cur), devs) {
+            if let Some(fb_id) = pick_safe_render_device(devs, None) {
+                return devs.render.iter().find(|d| d.id == fb_id).cloned();
+            }
+        }
+    }
+    None
+}
+
+/// Sets the Windows default playback device for all three audio roles (`eConsole`, `eMultimedia`,
+/// `eCommunications`) via the standard `IPolicyConfig::SetDefaultEndpoint` COM interface (no admin needed).
+#[cfg(windows)]
+pub fn set_default_render_device(device_id: &str) -> Result<(), String> {
+    use windows::core::{GUID, HRESULT, IUnknown_Vtbl, PCWSTR};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+
+    // {F8679F50-850A-41CF-9C72-430F290290C8}
+    const IID_IPOLICY_CONFIG: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+    // {870AF99C-171D-4F9E-AF0D-E63DF40C2BC9}
+    const CLSID_POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+
+    #[repr(C)]
+    struct IPolicyConfigVtbl {
+        base: IUnknown_Vtbl,
+        _get_mix_format: usize,
+        _get_device_format: usize,
+        _reset_device_format: usize,
+        _set_device_format: usize,
+        _get_processing_period: usize,
+        _set_processing_period: usize,
+        _get_share_mode: usize,
+        _set_share_mode: usize,
+        _get_property_value: usize,
+        _set_property_value: usize,
+        // Slot 13: SetDefaultEndpoint(PCWSTR wszDeviceId, ERole eRole) -> HRESULT
+        set_default_endpoint:
+            unsafe extern "system" fn(this: *mut core::ffi::c_void, wsz_device_id: PCWSTR, e_role: u32) -> HRESULT,
+    }
+
+    #[repr(C)]
+    struct IPolicyConfigRaw {
+        vtbl: *const IPolicyConfigVtbl,
+    }
+
+    let wide: Vec<u16> = device_id.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let unk: windows::core::IUnknown =
+            CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)
+                .map_err(|e| format!("CPolicyConfigClient: {e}"))?;
+        let mut raw_ptr: *mut core::ffi::c_void = core::ptr::null_mut();
+        let hr = (windows::core::Interface::vtable(&unk).QueryInterface)(
+            windows::core::Interface::as_raw(&unk),
+            &IID_IPOLICY_CONFIG,
+            &mut raw_ptr,
+        );
+        if hr.is_err() || raw_ptr.is_null() {
+            return Err(format!("QueryInterface(IPolicyConfig) failed: {hr:?}"));
+        }
+        let cfg = raw_ptr as *mut IPolicyConfigRaw;
+        let vtbl = (*cfg).vtbl;
+        let mut last_err: Option<HRESULT> = None;
+        for role in 0u32..=2u32 {
+            let res = ((*vtbl).set_default_endpoint)(raw_ptr, PCWSTR(wide.as_ptr()), role);
+            if res.is_err() {
+                last_err = Some(res);
+            }
+        }
+        ((*vtbl).base.Release)(raw_ptr);
+        if let Some(e) = last_err {
+            return Err(format!("SetDefaultEndpoint failed: {e:?}"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_default_render_device(_device_id: &str) -> Result<(), String> {
+    Err("IPolicyConfig is Windows-only".into())
+}
+
 pub fn enumerate_devices() -> Result<DeviceList, String> {
     let _ = wasapi::initialize_mta();
 

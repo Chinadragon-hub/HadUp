@@ -3,6 +3,18 @@
 All notable changes to **HadUp** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-27
+
+### Fixed
+- **Automatic Bluetooth / USB Hot-Plug Routing (`IPolicyConfig`)**: When headphones (e.g., AirPods Pro, JBL Go) connect, Windows no longer bypasses HadUp. HadUp detects newly connected real endpoints even when `CABLE Input` stays default, automatically switches output to them, falls back to speakers on disconnect, and re-locks `CABLE Input` as Windows default playback (`Lock Cable` toggle in `Tune +`) so all audio stays routed through HadUp.
+- **Hidden-Tray IPC Completeness**: `IpcBridge` now handles `--theme` and `--mode` even when minimized to tray.
+- **Real-Time Audio Safety**: Removed `K32EmptyWorkingSet` from hide/minimize so live WASAPI capture/render threads never suffer forced hard page-fault dropouts.
+- **GitHub Actions Windows CI**: `device_enum_and_vbcable_safety` skips gracefully on headless CI runners with zero audio endpoints.
+- **Theme RGBA & WCAG Contrast**: Fixed invalid premultiplied RGBA `grid_major` colors (`R/G/B > A`) in `christmas`, `cyberpunk`, `aurora`, and `synthwave`; improved `frost` accent & muted `text_low` contrast across all 9 themes.
+- **Live FX Smoothness & Readability**: Replaced banded concentric `circle_filled` corner halos with a cached dithered `128×128` radial glow texture (zero bullseye banding, crisp top-left text), kept `Christmas` fairy lights unclipped and snow clear of the footer dock, and repositioned the `Synthwave` sunset corona cleanly above the knob deck.
+- **UI & Popover Polish**: All 9 themes now fit inside the `STUDIO THEMES` popover with no cutoff; dynamic footer device dropdown widths fill available space cleanly without clipping at `780 px` or leaving dead space at `860 px`; added EQ-only ghost curve so draggable nodes always sit on a line; fixed `Frost` knob center detent dot; aligned `Ctrl+Alt+Up/Down` output gain clamp (`-12..=12 dB`) with the rotary knob; removed off-thread `win32_show_hadup()` race from `tray.rs`.
+- **Packaging & Docs**: Added MSVC `rc.exe` fallback in `build.rs`, apostrophe-safe env var quoting in `Finish_Switchover_Admin.bat`, and exact global hotkey bindings (`Ctrl+Alt+H`, `1/2/3`, `Up/Down`) in `README.md`.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added

@@ -120,8 +120,13 @@ pub fn rotary_knob(
             Stroke::new(2.2_f32, if active_fx { theme::text_hi() } else { theme::text_low() }),
         );
 
-        // Center subtle dot
-        p.circle_filled(c, 2.0, theme::bg_base());
+        // Center subtle detent dot (high-contrast on both dark & light themes)
+        let center_dot = if theme::current().is_light {
+            theme::text_mid()
+        } else {
+            theme::bg_base()
+        };
+        p.circle_filled(c, 2.0, center_dot);
 
         ui.label(
             egui::RichText::new(label)
@@ -339,14 +344,16 @@ pub fn interactive_eq_canvas(
         ));
     }
 
-    // 4. Composite EQ + Bass/Clarity response curve with glowing translucent fill around 0 dB
+    // 4. Subtle EQ-only ghost curve (so draggable dots always sit on an exact line) + composite curve
     let steps = 110;
     let zero_y = db_to_y(0.0);
+    let mut eq_only_pts = Vec::with_capacity(steps);
     let mut curve_pts = Vec::with_capacity(steps);
     let mut fill_mesh = egui::Mesh::default();
     let curve_col = if params.enabled && params.eq_enabled { acc } else { theme::text_low() };
     let fill_hi = with_alpha(curve_col, if params.enabled { 46 } else { 14 });
     let fill_lo = with_alpha(curve_col, 0);
+    let has_shelves = params.bass_boost > 0.005 || params.clarity > 0.005;
     for i in 0..steps {
         let t = i as f32 / (steps - 1) as f32;
         let freq = f_min * (f_max / f_min).powf(t);
@@ -354,6 +361,11 @@ pub fn interactive_eq_canvas(
         let x = plot.left() + t * plot.width();
         let y = db_to_y(db);
         curve_pts.push(Pos2::new(x, y));
+
+        if has_shelves {
+            let eq_db = curve_dsp.eq_only_response_db(freq).clamp(-13.5, 13.5);
+            eq_only_pts.push(Pos2::new(x, db_to_y(eq_db)));
+        }
 
         let idx = fill_mesh.vertices.len() as u32;
         fill_mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x, y), uv: Pos2::ZERO, color: fill_hi });
@@ -363,7 +375,13 @@ pub fn interactive_eq_canvas(
         }
     }
     p.add(Shape::mesh(fill_mesh));
-    // Soft glow under curve
+    if has_shelves {
+        p.add(Shape::line(
+            eq_only_pts,
+            Stroke::new(1.1_f32, with_alpha(theme::text_mid(), if params.enabled && params.eq_enabled { 95 } else { 32 })),
+        ));
+    }
+    // Soft glow under composite curve
     p.add(Shape::line(
         curve_pts.clone(),
         Stroke::new(6.0_f32, Color32::from_rgba_unmultiplied(curve_col.r(), curve_col.g(), curve_col.b(), if params.enabled { 42 } else { 0 })),
